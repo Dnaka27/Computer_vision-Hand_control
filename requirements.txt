@@ -1,0 +1,4 @@
+opencv-python>=4.9.0
+# mediapipe removeu a API legada `solutions.hands` usada por este projeto a partir da 0.10.22+
+mediapipe>=0.10.9,<0.10.22
+pyautogui>=0.9.54

@@ -25,14 +25,21 @@ Turns your webcam into a virtual mouse controller using real-time hand landmark 
 | Quick thumb pinch | Left click |
 | Hold thumb pinch (1s+) | Click and hold (drag) |
 
-The app includes a live calibration display showing distance and gesture state (`IDLE`, `POTENTIAL CLICK`, `HOLDING`, `CLICK`) to help adjust the `click_threshold_distance` variable in `main.py`.
+The app includes a live calibration display showing distance and gesture state (`IDLE`, `POTENTIAL CLICK`, `HOLDING`, `CLICK`) to help calibrate the click threshold (`CLICK_THRESHOLD_DISTANCE` in `src/hand_control/config.py`).
+
+---
+
+## Project structure
+
+- `main.py` — thin entrypoint that runs the capture loop
+- `src/hand_control/` — camera setup, gesture detection, cursor mapping, and config constants
 
 ---
 
 ## Installation
 
 ```bash
-pip install opencv-python mediapipe pyautogui
+pip install -r requirements.txt
 python main.py
 ```
 
