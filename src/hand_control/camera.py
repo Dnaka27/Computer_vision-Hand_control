@@ -18,15 +18,15 @@ def open_camera():
     if not cap.isOpened():
         raise IOError(
             "Não foi possível abrir a webcam. Verifique se ela está conectada, "
-            "se os drivers estão corretos e se outra aplicação não a está usando."
+            "se os drivers estão corretos, se outra aplicação não a está usando "
+            f"e se o índice configurado (CAMERA_INDEX={config.CAMERA_INDEX}) está correto."
         )
 
-    # Adiciona um pequeno atraso para a câmera inicializar
     time.sleep(config.CAMERA_WARMUP_SECONDS)
 
-    # Tenta ler o primeiro quadro para garantir que a câmera está funcionando
     success, _frame = cap.read()
     if not success:
+        cap.release()
         raise IOError("Não foi possível ler um quadro da webcam. O dispositivo pode não estar enviando dados.")
 
     return cap

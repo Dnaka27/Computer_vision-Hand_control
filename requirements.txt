@@ -1,4 +1,5 @@
-opencv-python>=4.9.0
-# mediapipe removeu a API legada `solutions.hands` usada por este projeto a partir da 0.10.22+
-mediapipe>=0.10.9,<0.10.22
+# Detecção de mão via cv2.dnn + ONNX (modelos baixados automaticamente em models/),
+# sem depender do pacote `mediapipe` — evita puxar matplotlib, sounddevice, protobuf,
+# flatbuffers e absl-py como dependências transitivas.
+opencv-python>=4.10.0
 pyautogui>=0.9.54
