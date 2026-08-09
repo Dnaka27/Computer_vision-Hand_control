@@ -6,27 +6,13 @@ from pathlib import Path
 CAMERA_INDEX = 0
 CAMERA_WARMUP_SECONDS = 2
 
-# --- Modelos ONNX (detector de palma + landmarks da mão), via cv2.dnn ---
-# Convertidos pelo OpenCV Zoo a partir dos modelos BlazePalm/Handpose da MediaPipe.
-# https://github.com/opencv/opencv_zoo/tree/main/models/palm_detection_mediapipe
-# https://github.com/opencv/opencv_zoo/tree/main/models/handpose_estimation_mediapipe
-MODEL_DIR = Path(__file__).resolve().parent.parent.parent / "models"
-
-PALM_DETECTOR_MODEL_PATH = MODEL_DIR / "palm_detection_mediapipe_2023feb.onnx"
-PALM_DETECTOR_MODEL_URL = (
-    "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
-    "palm_detection_mediapipe/palm_detection_mediapipe_2023feb.onnx"
-)
-
-HAND_LANDMARKER_MODEL_PATH = MODEL_DIR / "handpose_estimation_mediapipe_2023feb.onnx"
+# --- Detecção de mão (MediaPipe Tasks — HandLandmarker) ---
+HAND_LANDMARKER_MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "hand_landmarker.task"
 HAND_LANDMARKER_MODEL_URL = (
-    "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
-    "handpose_estimation_mediapipe/handpose_estimation_mediapipe_2023feb.onnx"
+    "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 )
-
-PALM_DETECTOR_SCORE_THRESHOLD = 0.6
-PALM_DETECTOR_NMS_THRESHOLD = 0.3
-HAND_LANDMARKER_CONF_THRESHOLD = 0.8
+MAX_NUM_HANDS = 1
+MIN_DETECTION_CONFIDENCE = 0.7
 
 # --- Cursor ---
 # Fator de suavização exponencial (EMA) da posição do cursor: 0 = travado, 1 = sem suavização.

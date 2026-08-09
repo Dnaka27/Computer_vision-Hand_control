@@ -1,12 +1,4 @@
-"""Classificação de gestos a partir dos 21 landmarks da mão.
-
-Cada dedo é considerado "aberto" quando sua ponta está mais longe do pulso do
-que sua articulação proximal — heurística puramente geométrica, sem depender de
-nenhum classificador externo. A mão fechada (punho) e a mão aberta (palma) são
-usadas para copiar/colar justamente por exigirem todos os 5 dedos ao mesmo
-tempo, o que as torna difíceis de confundir com apontar (só o indicador
-importa) ou com o clique (só o polegar importa).
-"""
+"""Classificação de gestos a partir dos 21 landmarks da mão (ver README)."""
 
 import numpy as np
 
@@ -24,7 +16,6 @@ from .landmarks import (
     WRIST,
 )
 
-# (articulação proximal, ponta) de cada dedo, na ordem polegar/indicador/médio/anelar/mindinho
 _FINGER_JOINT_PAIRS = (
     (INDEX_FINGER_MCP, THUMB_TIP),
     (INDEX_FINGER_PIP, INDEX_FINGER_TIP),

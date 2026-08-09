@@ -1,8 +1,4 @@
-"""Índices dos 21 pontos de referência (landmarks) da mão.
-
-A topologia é definida pelo modelo MediaPipe Hand Landmarker e é estável entre
-versões da biblioteca, independentemente de qual API (legada ou Tasks) é usada.
-"""
+"""Índices dos 21 pontos de referência (landmarks) da mão do MediaPipe Hand Landmarker."""
 
 WRIST = 0
 THUMB_TIP = 4
