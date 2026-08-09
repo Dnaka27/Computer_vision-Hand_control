@@ -1,17 +1,4 @@
-"""Converte leituras da mão em ações do sistema.
-
-Gestos suportados:
-    - Mover: posição da ponta do indicador -> posição do cursor (com suavização EMA)
-    - Clique / arrastar: polegar recolhido para o centro da mão
-      (toque rápido = clique, sustentado = drag)
-    - Copiar: punho fechado (todos os 5 dedos recolhidos) sustentado
-    - Colar: palma totalmente aberta (todos os 5 dedos esticados) sustentada
-
-O indicador nunca participa do gesto de clique — o polegar recolher não move a
-ponta do indicador, então o cursor não é afetado pelo próprio gesto de clicar.
-Copiar/colar exigem a mão inteira num estado bem distinto de apontar ou clicar,
-então não se confundem com os outros dois gestos.
-"""
+"""Converte leituras da mão em ações do sistema (ver README para os gestos)."""
 
 import time
 
@@ -79,8 +66,6 @@ class ActionController:
         self._release_transient_state()
 
     def _move_cursor(self, index_tip_px, frame_width, frame_height):
-        # O quadro já chega espelhado (visão selfie) de main.py, então a posição
-        # do dedo aqui já está no referencial correto — sem espelhar de novo.
         normalized_x = index_tip_px[0] / frame_width
         normalized_y = index_tip_px[1] / frame_height
 
@@ -118,11 +103,7 @@ class ActionController:
         self._pinch_active = False
 
     def _handle_hold_gesture(self, is_active, attr_prefix, hold_seconds, action):
-        """Dispara `action` uma vez quando `is_active` fica True por `hold_seconds`.
-
-        Só re-arma (permite disparar de novo) depois que `is_active` volta a False,
-        evitando repetição contínua enquanto a pose é mantida.
-        """
+        """Dispara `action` uma vez quando `is_active` fica True por `hold_seconds`; só re-arma após voltar a False."""
         start_attr = f"{attr_prefix}_start_time"
         armed_attr = f"{attr_prefix}_armed"
 

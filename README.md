@@ -8,14 +8,14 @@ Control your mouse cursor and trigger mouse and keyboard actions with hand gestu
 
 ![Python](https://img.shields.io/badge/Python-1F2194?style=for-the-badge&logo=python&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)
-![ONNX](https://img.shields.io/badge/ONNX-005CED?style=for-the-badge&logo=onnx&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=for-the-badge&logo=google&logoColor=white)
 ![PyAutoGUI](https://img.shields.io/badge/PyAutoGUI-FFD43B?style=for-the-badge&logo=python&logoColor=black)
 
 ---
 
 ## About
 
-Turns your webcam into a virtual mouse controller. Hand detection runs entirely through OpenCV's own `cv2.dnn` module against two small ONNX models (a palm detector and a 21-point hand landmark regressor, converted by the [OpenCV Zoo](https://github.com/opencv/opencv_zoo) from Google's MediaPipe hand models) — no `mediapipe` package required, keeping the dependency footprint to just OpenCV and PyAutoGUI.
+Turns your webcam into a virtual mouse controller. Hand detection runs on Google's [MediaPipe Hands](https://github.com/google-ai-edge/mediapipe) solution, which returns 21 hand landmarks per frame.
 
 **Gesture reference:**
 
@@ -36,9 +36,7 @@ Cursor movement is smoothed with an exponential moving average to reduce jitter.
 ## Project structure
 
 - `main.py` — thin entrypoint that runs the capture loop
-- `src/hand_control/` — camera setup, palm/hand detection (ONNX), gesture classification, action mapping, cursor smoothing, and config constants
-- `src/hand_control/assets/` — small pre-computed data (SSD anchor grid) bundled with the source
-- `models/` — palm detector and hand landmark ONNX models, downloaded automatically on first run (not committed to git)
+- `src/hand_control/` — camera setup, hand detection (MediaPipe), gesture classification, action mapping, cursor smoothing, and config constants
 
 ---
 
@@ -49,15 +47,13 @@ pip install -r requirements.txt
 python main.py
 ```
 
-A webcam window will open. On first run, the two detection models (~8 MB combined) are downloaded automatically to `models/`. Place your hand in front of the camera to start controlling the mouse.
+A webcam window will open. Place your hand in front of the camera to start controlling the mouse.
 
 ---
 
 ## License
 
 This project is licensed under the MIT License.
-
-The bundled palm/hand detection code is adapted from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) (Apache 2.0 License).
 
 ---
 
