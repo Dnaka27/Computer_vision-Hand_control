@@ -31,13 +31,13 @@ def start_voice():
         return None, None
 
 
-def build_mode(mode):
+def build_mode(mode, on_voice_toggle=None):
     """Retorna (reader, controller, update, annotate) do modo escolhido."""
     if mode == "face":
         from hand_control.face_actions import FaceController
         from hand_control.face_reader import FaceReader
 
-        reader, controller = FaceReader(), FaceController()
+        reader, controller = FaceReader(), FaceController(on_voice_toggle)
 
         def update(reading, width, height):
             controller.update(reading)
@@ -49,7 +49,7 @@ def build_mode(mode):
             cv2.circle(frame, (int(reading.nose[0] * width), int(reading.nose[1] * height)), 8, (0, 255, 0), -1)
             cv2.putText(frame, f"Olho esq: {reading.blink_left:.2f}  dir: {reading.blink_right:.2f}", (10, 30),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, TEXT_COLOR, 2)
-            cv2.putText(frame, f"Sobrancelha: {reading.brow_raise:.2f}", (10, 90),
+            cv2.putText(frame, f"Sobrancelha: {reading.brow_raise:.2f}  Boca: {reading.jaw_open:.2f}", (10, 90),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, TEXT_COLOR, 2)
 
         return reader, controller, update, annotate
@@ -86,8 +86,8 @@ def main():
         return
 
     print("Carregando modelos de detecção...")
-    reader, controller, update, annotate = build_mode(mode)
     dictation, listener = (None, None) if args.no_voice else start_voice()
+    reader, controller, update, annotate = build_mode(mode, dictation.toggle if dictation else None)
     keys = "ESC sai" + (", C recentraliza, P pausa" if mode == "face" else "") + (", V liga/desliga ditado" if dictation else "")
     print(f"Pronto. Janela da câmera aberta — {keys}.")
 

@@ -35,10 +35,10 @@ class _HoldGesture:
 class FaceController:
     """Nariz = cursor. Olho esq. = clique esq. (segurar = arrastar). Olho dir. = clique dir.
 
-    Sobrancelhas levantadas = copiar.
+    Sobrancelhas levantadas = copiar. Olho dir. fechado + boca aberta (segurar) = liga/desliga ditado.
     """
 
-    def __init__(self):
+    def __init__(self, on_voice_toggle=None):
         self._screen_width, self._screen_height = pyautogui.size()
         self._filter = OneEuroFilter(config.FACE_FILTER_MIN_CUTOFF, config.FACE_FILTER_BETA)
         self._center = (0.5, 0.5)
@@ -53,6 +53,11 @@ class FaceController:
 
         self._brow_active = False
         self._copy_gesture = _HoldGesture(config.GESTURE_HOLD_SECONDS)
+
+        self._jaw_open = False
+        self._right_cancelled = False  # piscada direita usada no gesto de voz: não clica
+        self._on_voice_toggle = on_voice_toggle
+        self._voice_gesture = _HoldGesture(config.VOICE_TOGGLE_HOLD_SECONDS)
 
         self.paused = False
         self.status = "IDLE"
@@ -73,7 +78,7 @@ class FaceController:
             self._release_drag()
             self._left_start = self._right_start = None
             self._left_closed = self._right_closed = False
-            self._brow_active = False
+            self._brow_active = self._jaw_open = self._right_cancelled = False
             self.status = "SEM ROSTO"
             return
 
@@ -81,6 +86,10 @@ class FaceController:
         self._left_closed = self._update_eye(self._left_closed, reading.blink_left)
         self._right_closed = self._update_eye(self._right_closed, reading.blink_right)
         self._brow_active = self._update_gesture(self._brow_active, reading.brow_raise)
+        if self._jaw_open:
+            self._jaw_open = reading.jaw_open > config.JAW_CLOSED_THRESHOLD
+        else:
+            self._jaw_open = reading.jaw_open > config.JAW_OPEN_THRESHOLD
 
         now = time.time()
         both_closed = self._left_closed and self._right_closed
@@ -101,6 +110,7 @@ class FaceController:
         self._handle_left(wink_left, both_closed, now)
         self._handle_right(wink_right, both_closed, now)
         self._handle_expressions(wink_left or wink_right or both_closed or self._dragging, now)
+        self._handle_voice_toggle(wink_right and self._jaw_open, now)
 
     def shutdown(self):
         self._release_drag()
@@ -123,6 +133,15 @@ class FaceController:
             self.status = "COPIAR"
         elif self._brow_active and not blocked:
             self.status = "SOBRANCELHAS"
+
+    def _handle_voice_toggle(self, active, now):
+        if active:
+            self._right_cancelled = True
+            self.status = "GESTO DE VOZ"
+        if self._voice_gesture.update(active, now):
+            self.status = "DITADO ALTERNADO"
+            if self._on_voice_toggle:
+                self._on_voice_toggle()
 
     def _move_cursor(self, nose):
         dx = (nose[0] - self._center[0]) / (config.FACE_WINDOW_WIDTH / 2)
@@ -172,10 +191,11 @@ class FaceController:
             return
 
         if self._right_start is not None and not self._right_closed:
-            if now - self._right_start >= config.WINK_MIN_SECONDS:
+            if not self._right_cancelled and now - self._right_start >= config.WINK_MIN_SECONDS:
                 pyautogui.click(button="right")
                 self.status = "CLIQUE DIREITO"
         self._right_start = None
+        self._right_cancelled = False
 
     def _release_drag(self):
         if self._dragging:

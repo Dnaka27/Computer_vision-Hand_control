@@ -18,6 +18,7 @@ class FaceReading:
     blink_left: float  # olho esquerdo do usuário: 0 = aberto, 1 = fechado
     blink_right: float  # olho direito do usuário
     brow_raise: float  # sobrancelhas levantadas: 0 = relaxadas, 1 = máximo
+    jaw_open: float  # boca aberta: 0 = fechada, 1 = máximo
 
 
 class FaceReader:
@@ -53,6 +54,7 @@ class FaceReader:
             blink_left=blink_left,
             blink_right=blink_right,
             brow_raise=brow_raise,
+            jaw_open=scores["jawOpen"],
         )
 
     def close(self):
