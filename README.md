@@ -27,6 +27,9 @@ python main.py --mode hand
 | Hold left wink (1.1s+) | Click and hold (drag); open the eye to release |
 | Wink right eye (0.4s+) | Right click |
 | Blink both eyes | Ignored (natural blink) |
+| Raise eyebrows (hold 0.5s) | Copy (Ctrl+C) |
+| Open mouth (hold 0.5s) | Paste (Ctrl+V) |
+| Close both eyes (hold 1.2s) | Turn control off / on (beep); use it while talking to the computer |
 | `C` key | Recenter: current nose position becomes screen center |
 | `P` key | Pause / resume |
 

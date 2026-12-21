@@ -30,6 +30,8 @@ def build_mode(mode):
             cv2.circle(frame, (int(reading.nose[0] * width), int(reading.nose[1] * height)), 8, (0, 255, 0), -1)
             cv2.putText(frame, f"Olho esq: {reading.blink_left:.2f}  dir: {reading.blink_right:.2f}", (10, 30),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, TEXT_COLOR, 2)
+            cv2.putText(frame, f"Sobrancelha: {reading.brow_raise:.2f}  Boca: {reading.jaw_open:.2f}", (10, 90),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, TEXT_COLOR, 2)
 
         return reader, controller, update, annotate
 

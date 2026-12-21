@@ -17,6 +17,8 @@ class FaceReading:
     nose: tuple[float, float]  # ponta do nariz normalizada (0-1) no quadro espelhado
     blink_left: float  # olho esquerdo do usuário: 0 = aberto, 1 = fechado
     blink_right: float  # olho direito do usuário
+    brow_raise: float  # sobrancelhas levantadas: 0 = relaxadas, 1 = máximo
+    jaw_open: float  # boca aberta: 0 = fechada, 1 = máximo
 
 
 class FaceReader:
@@ -46,7 +48,14 @@ class FaceReader:
         blink_right = scores["eyeBlinkLeft"]
         if config.SWAP_EYES:
             blink_left, blink_right = blink_right, blink_left
-        return FaceReading(nose=(nose.x, nose.y), blink_left=blink_left, blink_right=blink_right)
+        brow_raise = (scores["browInnerUp"] + scores["browOuterUpLeft"] + scores["browOuterUpRight"]) / 3
+        return FaceReading(
+            nose=(nose.x, nose.y),
+            blink_left=blink_left,
+            blink_right=blink_right,
+            brow_raise=brow_raise,
+            jaw_open=scores["jawOpen"],
+        )
 
     def close(self):
         self._landmarker.close()
