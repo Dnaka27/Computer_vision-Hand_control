@@ -1,0 +1,37 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+Windows project (webcam opened with `cv2.CAP_DSHOW`, `winsound` used for feedback). Use the project venv:
+
+```bash
+python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt   # setup (works on Python 3.14)
+.venv/Scripts/python main.py                  # face mode (default)
+.venv/Scripts/python main.py --mode hand      # hand mode
+```
+
+There is no test suite and no linter configured. `models/` (MediaPipe `.task` files) is git-ignored and downloaded on first run from `storage.googleapis.com`.
+
+Running `main.py` opens the webcam and takes over the real mouse (`pyautogui`). Do not launch it, or open the camera in any scratch script, unless the user asks. Validate logic by driving the controllers with fake readings and patched `pyautogui` / `winsound` instead.
+
+## Architecture
+
+`main.py` is a thin loop shared by both modes: read frame, mirror it (`cv2.flip`), `reader.read(frame)`, `controller.update(reading, ...)`, draw HUD. `build_mode()` returns the `(reader, controller, update, annotate)` tuple per mode. Controllers expose `.status` (shown on the HUD) and `.shutdown()` (releases any held mouse button).
+
+Code lives in `src/hand_control/` (added to `sys.path` by `main.py`, not installed as a package). Each mode is a reader plus a controller:
+
+- **Reader** wraps a MediaPipe Tasks landmarker (`hand_reader.py`, `face_reader.py`) and returns a small dataclass or `None`. Models are fetched through `model_files.ensure_model`. Constants (paths, URLs, thresholds, timings) all live in `config.py`.
+- **Controller** (`actions.py` for hands, `face_actions.py` for face) holds state across frames and turns readings into `pyautogui` calls. Gestures are time-based state machines (hold N seconds, fire once, re-arm only after the gesture releases). Hand mode derives finger states from landmark geometry in `gesture_classifier.py`.
+
+Face mode details that span files:
+- The frame is mirrored before the face model sees it, so `FaceReader` swaps blendshapes: the model's `eyeBlinkRight` is the user's left eye. `config.SWAP_EYES` flips this back if clicks come out inverted.
+- Cursor = nose tip (landmark 1, `landmarks.NOSE_TIP`) mapped through a small window around a recenterable neutral point, then smoothed with `OneEuroFilter` (`smoothing.py`). Hand mode uses `ExponentialSmoother` instead.
+- Eye state uses blendshape scores with hysteresis (`EYE_CLOSED_THRESHOLD` / `EYE_OPEN_THRESHOLD`). A wink fires on release after `WINK_MIN_SECONDS`, held past `WINK_DRAG_SECONDS` it becomes a drag. Both eyes closed counts as a natural blink and cancels a pending wink. The cursor freezes while a wink or expression forms so clicks do not move the target.
+- Keys in the camera window: `C` recenters, `P` pauses (only works while that window has focus), `ESC` exits.
+
+## Conventions
+
+- UI strings, status labels and comments are in Portuguese; keep that.
+- Blendshape reliability: the Blendshape V2 model card publishes no per-blendshape accuracy. Stick to the core ones already used (`eyeBlink*`, `jawOpen`, `brow*`). Avoid `tongueOut`, `cheekPuff`, `jawLeft/Right/Forward`, `mouthDimple*`, which are reported to stay near zero.
