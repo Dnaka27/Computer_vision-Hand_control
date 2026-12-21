@@ -79,12 +79,30 @@ JAW_CLOSED_THRESHOLD = 0.25
 # Tempo segurando a combinação para alternar o ditado; o clique direito dessa piscada é cancelado.
 VOICE_TOGGLE_HOLD_SECONDS = 1.0
 
-# --- Voz para texto (Vosk, offline) ---
-VOSK_MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "vosk-model-small-pt-0.3"
-VOSK_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip"
+# --- Voz para texto (faster-whisper, local/offline) ---
+# Modelos: tiny, base, small, medium, large-v3. small = bom equilíbrio em CPU (~500 MB, baixado na 1ª execução).
+WHISPER_MODEL = "small"
+WHISPER_MODEL_DIR = Path(__file__).resolve().parent.parent.parent / "models" / "whisper"
+WHISPER_COMPUTE_TYPE = "int8"
+WHISPER_CPU_THREADS = 4  # deixa núcleos livres para o rastreamento do rosto
+WHISPER_BEAM_SIZE = 1  # 5 = um pouco mais preciso, porém mais lento
+WHISPER_LANGUAGE = "pt"
+# Descarta trechos que o modelo acha que não são fala (evita "Obrigado." inventado em ruído).
+WHISPER_MAX_NO_SPEECH_PROB = 0.6
+WHISPER_MIN_AVG_LOGPROB = -1.0
+
 VOICE_SAMPLE_RATE = 16000
-VOICE_BLOCK_SIZE = 4000  # amostras por bloco de áudio (~0,25 s)
-# Comandos falados sozinhos (a frase inteira precisa ser só o comando). O ditado começa desligado.
+VOICE_BLOCK_SECONDS = 0.1
+# Detecção de fala por energia: fala = volume acima de max(MIN_RMS, ruído de fundo * NOISE_FACTOR).
+VOICE_MIN_RMS = 0.01
+VOICE_NOISE_FACTOR = 3.0
+VOICE_PREROLL_SECONDS = 0.3  # áudio guardado antes do início detectado, para não cortar a 1ª sílaba
+VOICE_END_SILENCE_SECONDS = 0.6  # silêncio que encerra a frase e manda transcrever
+VOICE_MIN_SPEECH_SECONDS = 0.3
+VOICE_MAX_UTTERANCE_SECONDS = 15.0
+# Com o ditado desligado só frases curtas são transcritas, para ouvir "iniciar ditado" sem gastar CPU.
+VOICE_COMMAND_MAX_SECONDS = 2.5
+# Comandos falados sozinhos (frase inteira, ignorando pontuação e maiúsculas). O ditado começa desligado.
 VOICE_START_COMMANDS = {"iniciar ditado", "começar ditado", "ativar ditado", "ligar ditado"}
 VOICE_STOP_COMMANDS = {"parar ditado", "desativar ditado", "desligar ditado"}
 VOICE_SEND_COMMANDS = {"enviar", "mandar"}  # Enter
