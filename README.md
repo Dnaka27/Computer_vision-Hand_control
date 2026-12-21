@@ -1,6 +1,6 @@
 # Hand Control — Virtual Mouse via Computer Vision
 
-Control your mouse cursor and trigger mouse and keyboard actions with hand gestures captured through your webcam.
+Control your mouse cursor with your hand or with your head and eyes, captured through your webcam.
 
 ---
 
@@ -13,7 +13,29 @@ Control your mouse cursor and trigger mouse and keyboard actions with hand gestu
 
 ---
 
-## About
+## Face mode (default)
+
+```bash
+python main.py            # face mode
+python main.py --mode hand
+```
+
+| Action | Result |
+|---|---|
+| Move your nose | Move cursor (nose tip, MediaPipe FaceLandmarker) |
+| Wink left eye (0.15s+) | Left click |
+| Hold left wink (0.7s+) | Click and hold (drag); open the eye to release |
+| Wink right eye (0.15s+) | Right click |
+| Blink both eyes | Ignored (natural blink) |
+| `C` key | Recenter: current nose position becomes screen center |
+| `P` key | Pause / resume |
+
+Eye state comes from MediaPipe's blink blendshape scores, with hysteresis so the click threshold doesn't flicker. The cursor freezes while a wink forms, so clicking doesn't nudge the target. Movement uses a One Euro filter (steady at rest, low lag when moving). If left and right winks come out swapped on your camera, set `SWAP_EYES = True` in `src/hand_control/config.py`; sensitivity and timings are there too.
+
+---
+
+## Hand mode
+
 
 Turns your webcam into a virtual mouse controller. Hand detection runs on Google's [MediaPipe Hands](https://github.com/google-ai-edge/mediapipe) solution, which returns 21 hand landmarks per frame.
 

@@ -26,3 +26,30 @@ DRAG_HOLD_SECONDS = 0.35
 # Dispara uma vez por gesto sustentado; só re-arma quando a mão volta a um
 # estado neutro (nem punho fechado, nem palma totalmente aberta).
 COPY_PASTE_HOLD_SECONDS = 0.4
+
+# --- Detecção de rosto (MediaPipe Tasks — FaceLandmarker) ---
+FACE_LANDMARKER_MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "face_landmarker.task"
+FACE_LANDMARKER_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+)
+MIN_FACE_DETECTION_CONFIDENCE = 0.5
+
+# --- Cursor pelo nariz ---
+# Janela (fração do quadro) em volta da posição neutra do nariz que cobre a tela inteira.
+# Menor = cursor mais sensível; a cabeça precisa se mover menos.
+FACE_WINDOW_WIDTH = 0.28
+FACE_WINDOW_HEIGHT = 0.20
+# Filtro One Euro: min_cutoff menor = mais firme parado; beta maior = menos atraso em movimento rápido.
+FACE_FILTER_MIN_CUTOFF = 1.2
+FACE_FILTER_BETA = 12.0
+
+# --- Cliques por piscada (um olho só) ---
+# Pontuação de blendshape (0 = aberto, 1 = fechado). Histerese: fecha acima de CLOSED, reabre abaixo de OPEN.
+EYE_CLOSED_THRESHOLD = 0.55
+EYE_OPEN_THRESHOLD = 0.35
+# Piscada mais curta que isso é ignorada (piscar natural fecha os dois olhos e é rápido).
+WINK_MIN_SECONDS = 0.15
+# Olho esquerdo fechado além disso vira arrastar (botão segurado até abrir o olho).
+WINK_DRAG_SECONDS = 0.7
+# Inverte esquerdo/direito caso as piscadas saiam trocadas na sua câmera.
+SWAP_EYES = False

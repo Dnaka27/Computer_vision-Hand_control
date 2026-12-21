@@ -11,3 +11,6 @@ RING_FINGER_PIP = 14
 RING_FINGER_TIP = 16
 PINKY_PIP = 18
 PINKY_TIP = 20
+
+# --- Face Landmarker (478 pontos) ---
+NOSE_TIP = 1
