@@ -35,8 +35,7 @@ class _HoldGesture:
 class FaceController:
     """Nariz = cursor. Olho esq. = clique esq. (segurar = arrastar). Olho dir. = clique dir.
 
-    Sobrancelhas levantadas = copiar. Boca aberta = colar.
-    Os dois olhos fechados por ~1,2 s = ativa/desativa o controle.
+    Sobrancelhas levantadas = copiar.
     """
 
     def __init__(self):
@@ -52,12 +51,8 @@ class FaceController:
         self._right_start = None
         self._dragging = False
 
-        self._both_start = None
-        self._toggle_armed = True
         self._brow_active = False
-        self._jaw_active = False
         self._copy_gesture = _HoldGesture(config.GESTURE_HOLD_SECONDS)
-        self._paste_gesture = _HoldGesture(config.GESTURE_HOLD_SECONDS)
 
         self.paused = False
         self.status = "IDLE"
@@ -78,8 +73,7 @@ class FaceController:
             self._release_drag()
             self._left_start = self._right_start = None
             self._left_closed = self._right_closed = False
-            self._brow_active = self._jaw_active = False
-            self._both_start = None
+            self._brow_active = False
             self.status = "SEM ROSTO"
             return
 
@@ -87,11 +81,9 @@ class FaceController:
         self._left_closed = self._update_eye(self._left_closed, reading.blink_left)
         self._right_closed = self._update_eye(self._right_closed, reading.blink_right)
         self._brow_active = self._update_gesture(self._brow_active, reading.brow_raise)
-        self._jaw_active = self._update_gesture(self._jaw_active, reading.jaw_open)
 
         now = time.time()
         both_closed = self._left_closed and self._right_closed
-        self._handle_toggle(both_closed, now)
 
         if self.paused:
             self.status = "DESATIVADO"
@@ -101,7 +93,7 @@ class FaceController:
         wink_right = self._right_closed and not self._left_closed
         self.status = "OLHOS FECHADOS" if both_closed else "MOVENDO"
 
-        expression_active = self._brow_active or self._jaw_active
+        expression_active = self._brow_active
         # O cursor congela enquanto uma piscada ou expressão se forma, para não deslocar o alvo.
         if self._dragging or not (wink_left or wink_right or both_closed or expression_active):
             self._move_cursor(reading.nose)
@@ -125,30 +117,12 @@ class FaceController:
             return score > config.GESTURE_RELEASE_THRESHOLD
         return score > config.GESTURE_ACTIVE_THRESHOLD
 
-    def _handle_toggle(self, both_closed, now):
-        if not both_closed:
-            self._both_start = None
-            self._toggle_armed = True
-            return
-        if self._both_start is None:
-            self._both_start = now
-        if self._toggle_armed and now - self._both_start >= config.TOGGLE_HOLD_SECONDS:
-            self._toggle_armed = False
-            self.toggle_pause()
-
     def _handle_expressions(self, blocked, now):
-        copy = self._copy_gesture.update(self._brow_active and not blocked, now)
-        paste = self._paste_gesture.update(self._jaw_active and not blocked, now)
-        if copy:
+        if self._copy_gesture.update(self._brow_active and not blocked, now):
             pyautogui.hotkey("ctrl", "c")
             self.status = "COPIAR"
-        elif paste:
-            pyautogui.hotkey("ctrl", "v")
-            self.status = "COLAR"
         elif self._brow_active and not blocked:
             self.status = "SOBRANCELHAS"
-        elif self._jaw_active and not blocked:
-            self.status = "BOCA ABERTA"
 
     def _move_cursor(self, nose):
         dx = (nose[0] - self._center[0]) / (config.FACE_WINDOW_WIDTH / 2)

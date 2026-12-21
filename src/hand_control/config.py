@@ -54,12 +54,7 @@ WINK_DRAG_SECONDS = 1.1
 # Inverte esquerdo/direito caso as piscadas saiam trocadas na sua câmera.
 SWAP_EYES = False
 
-# --- Ativar / desativar (olhos fechados por um tempo longo) ---
-# Fechar os dois olhos por esse tempo liga/desliga o controle (útil para falar com o computador).
-# Bem acima de um piscar natural (~0,1-0,4 s).
-TOGGLE_HOLD_SECONDS = 1.2
-
-# --- Copiar / colar por expressão (sobrancelhas e boca) ---
+# --- Copiar por expressão (sobrancelhas levantadas) ---
 # Ativa acima de ACTIVE, solta abaixo de RELEASE (0 = relaxado, 1 = máximo). O cursor congela enquanto ativo.
 GESTURE_ACTIVE_THRESHOLD = 0.5
 GESTURE_RELEASE_THRESHOLD = 0.3
