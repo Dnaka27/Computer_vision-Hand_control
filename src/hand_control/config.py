@@ -53,8 +53,12 @@ EYE_OPEN_RATIO = 0.3
 EYE_BASELINE_ADAPT = 0.01
 # Teto da linha de base, para o fechamento continuar alcançável.
 EYE_BASELINE_MAX = 0.6
-# Piscada mais curta que isso é ignorada (piscar natural fecha os dois olhos e é rápido).
-WINK_MIN_SECONDS = 0.4
+# Piscada de um olho mais curta que isso é ignorada. Piscar espontâneo dura ~50-145 ms e fecha os dois olhos;
+# estudos de gestos de pálpebra usam ~220 ms como limiar de fechamento voluntário.
+WINK_MIN_SECONDS = 0.2
+# Com os dois olhos acima do limiar (o outro olho costuma apertar junto), ainda é piscadela se o fechamento
+# relativo (0 = aberto na linha de base, 1 = fechado total) de um olho superar o do outro por esta margem.
+WINK_ASYMMETRY = 0.25
 # Olho esquerdo fechado além disso vira arrastar (botão segurado até abrir o olho).
 WINK_DRAG_SECONDS = 1.1
 # Inverte esquerdo/direito caso as piscadas saiam trocadas na sua câmera.

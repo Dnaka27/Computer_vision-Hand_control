@@ -39,11 +39,13 @@ class _Eye:
     def __init__(self):
         self.baseline = None
         self.closed = False
+        self.level = 0.0  # fechamento relativo à linha de base: 0 = aberto, 1 = fechado total
 
     def update(self, score):
         if self.baseline is None:
             self.baseline = min(score, config.EYE_BASELINE_MAX)
         span = 1 - self.baseline
+        self.level = max(0.0, min(1.0, (score - self.baseline) / span))
         ratio = config.EYE_OPEN_RATIO if self.closed else config.EYE_CLOSED_RATIO
         self.closed = score > self.baseline + span * ratio
         if not self.closed:
@@ -114,14 +116,15 @@ class FaceController:
             self._jaw_open = reading.jaw_open > config.JAW_OPEN_THRESHOLD
 
         now = time.time()
-        both_closed = self._left_closed and self._right_closed
+        asymmetry = self.left_eye.level - self.right_eye.level
+        wink_left = self._left_closed and (not self._right_closed or asymmetry > config.WINK_ASYMMETRY)
+        wink_right = self._right_closed and (not self._left_closed or -asymmetry > config.WINK_ASYMMETRY)
+        both_closed = self._left_closed and self._right_closed and not (wink_left or wink_right)
 
         if self.paused:
             self.status = "DESATIVADO"
             return
 
-        wink_left = self._left_closed and not self._right_closed
-        wink_right = self._right_closed and not self._left_closed
         self.status = "OLHOS FECHADOS" if both_closed else "MOVENDO"
 
         expression_active = self._brow_active
