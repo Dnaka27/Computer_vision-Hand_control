@@ -48,8 +48,8 @@ FACE_FILTER_BETA = 12.0
 EYE_CLOSED_THRESHOLD = 0.55
 EYE_OPEN_THRESHOLD = 0.35
 # Piscada mais curta que isso é ignorada (piscar natural fecha os dois olhos e é rápido).
-WINK_MIN_SECONDS = 0.15
+WINK_MIN_SECONDS = 0.4
 # Olho esquerdo fechado além disso vira arrastar (botão segurado até abrir o olho).
-WINK_DRAG_SECONDS = 0.7
+WINK_DRAG_SECONDS = 1.1
 # Inverte esquerdo/direito caso as piscadas saiam trocadas na sua câmera.
 SWAP_EYES = False

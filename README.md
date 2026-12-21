@@ -23,9 +23,9 @@ python main.py --mode hand
 | Action | Result |
 |---|---|
 | Move your nose | Move cursor (nose tip, MediaPipe FaceLandmarker) |
-| Wink left eye (0.15s+) | Left click |
-| Hold left wink (0.7s+) | Click and hold (drag); open the eye to release |
-| Wink right eye (0.15s+) | Right click |
+| Wink left eye (0.4s+) | Left click |
+| Hold left wink (1.1s+) | Click and hold (drag); open the eye to release |
+| Wink right eye (0.4s+) | Right click |
 | Blink both eyes | Ignored (natural blink) |
 | `C` key | Recenter: current nose position becomes screen center |
 | `P` key | Pause / resume |
