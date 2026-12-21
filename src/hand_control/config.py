@@ -76,7 +76,7 @@ GESTURE_HOLD_SECONDS = 0.5
 JAW_OPEN_THRESHOLD = 0.4
 JAW_CLOSED_THRESHOLD = 0.25
 # Tempo segurando a combinação para alternar o ditado; o clique direito dessa piscada é cancelado.
-VOICE_TOGGLE_HOLD_SECONDS = 1.5
+VOICE_TOGGLE_HOLD_SECONDS = 1.0
 
 # --- Voz para texto (Vosk, offline) ---
 VOSK_MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "vosk-model-small-pt-0.3"
