@@ -44,9 +44,15 @@ FACE_FILTER_MIN_CUTOFF = 1.2
 FACE_FILTER_BETA = 12.0
 
 # --- Cliques por piscada (um olho só) ---
-# Pontuação de blendshape (0 = aberto, 1 = fechado). Histerese: fecha acima de CLOSED, reabre abaixo de OPEN.
-EYE_CLOSED_THRESHOLD = 0.55
-EYE_OPEN_THRESHOLD = 0.35
+# Pontuação de blendshape (0 = aberto, 1 = fechado). Olhos menores/puxados já leem acima de 0 abertos,
+# então os limiares são relativos à linha de base de cada olho (pontuação com o olho aberto, aprendida sozinha):
+# fecha acima de base + (1 - base) * CLOSED_RATIO, reabre abaixo de base + (1 - base) * OPEN_RATIO.
+EYE_CLOSED_RATIO = 0.5
+EYE_OPEN_RATIO = 0.3
+# Quanto a linha de base acompanha o olho aberto a cada quadro (0,01 ≈ 3 s a 30 FPS).
+EYE_BASELINE_ADAPT = 0.01
+# Teto da linha de base, para o fechamento continuar alcançável.
+EYE_BASELINE_MAX = 0.6
 # Piscada mais curta que isso é ignorada (piscar natural fecha os dois olhos e é rápido).
 WINK_MIN_SECONDS = 0.4
 # Olho esquerdo fechado além disso vira arrastar (botão segurado até abrir o olho).

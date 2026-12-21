@@ -9,6 +9,7 @@ from . import config
 from .smoothing import OneEuroFilter
 
 pyautogui.FAILSAFE = False
+pyautogui.PAUSE = 0  # padrão de 0,1 s após cada chamada travava o loop em <10 FPS
 
 
 class _HoldGesture:
@@ -32,6 +33,25 @@ class _HoldGesture:
         return False
 
 
+class _Eye:
+    """Estado de um olho com limiares relativos à pontuação do próprio usuário de olho aberto."""
+
+    def __init__(self):
+        self.baseline = None
+        self.closed = False
+
+    def update(self, score):
+        if self.baseline is None:
+            self.baseline = min(score, config.EYE_BASELINE_MAX)
+        span = 1 - self.baseline
+        ratio = config.EYE_OPEN_RATIO if self.closed else config.EYE_CLOSED_RATIO
+        self.closed = score > self.baseline + span * ratio
+        if not self.closed:
+            self.baseline += config.EYE_BASELINE_ADAPT * (score - self.baseline)
+            self.baseline = min(self.baseline, config.EYE_BASELINE_MAX)
+        return self.closed
+
+
 class FaceController:
     """Nariz = cursor. Olho esq. = clique esq. (segurar = arrastar). Olho dir. = clique dir.
 
@@ -45,6 +65,8 @@ class FaceController:
         self._last_nose = (0.5, 0.5)
         self._cursor = (self._screen_width / 2, self._screen_height / 2)
 
+        self.left_eye = _Eye()
+        self.right_eye = _Eye()
         self._left_closed = False
         self._right_closed = False
         self._left_start = None
@@ -77,14 +99,14 @@ class FaceController:
         if reading is None:
             self._release_drag()
             self._left_start = self._right_start = None
-            self._left_closed = self._right_closed = False
+            self._left_closed = self._right_closed = self.left_eye.closed = self.right_eye.closed = False
             self._brow_active = self._jaw_open = self._right_cancelled = False
             self.status = "SEM ROSTO"
             return
 
         self._last_nose = reading.nose
-        self._left_closed = self._update_eye(self._left_closed, reading.blink_left)
-        self._right_closed = self._update_eye(self._right_closed, reading.blink_right)
+        self._left_closed = self.left_eye.update(reading.blink_left)
+        self._right_closed = self.right_eye.update(reading.blink_right)
         self._brow_active = self._update_gesture(self._brow_active, reading.brow_raise)
         if self._jaw_open:
             self._jaw_open = reading.jaw_open > config.JAW_CLOSED_THRESHOLD
@@ -114,12 +136,6 @@ class FaceController:
 
     def shutdown(self):
         self._release_drag()
-
-    @staticmethod
-    def _update_eye(was_closed, score):
-        if was_closed:
-            return score > config.EYE_OPEN_THRESHOLD
-        return score > config.EYE_CLOSED_THRESHOLD
 
     @staticmethod
     def _update_gesture(was_active, score):

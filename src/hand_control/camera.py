@@ -14,6 +14,7 @@ def open_camera():
         IOError: se a câmera não puder ser aberta ou não enviar um quadro.
     """
     cap = cv2.VideoCapture(config.CAMERA_INDEX, cv2.CAP_DSHOW)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # só o quadro mais recente, sem fila de atraso
 
     if not cap.isOpened():
         raise IOError(

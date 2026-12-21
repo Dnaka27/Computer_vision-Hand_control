@@ -9,6 +9,7 @@ from .landmarks import INDEX_FINGER_TIP
 from .smoothing import ExponentialSmoother
 
 pyautogui.FAILSAFE = False
+pyautogui.PAUSE = 0  # padrão de 0,1 s após cada chamada travava o loop em <10 FPS
 
 
 class ActionController:
