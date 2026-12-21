@@ -60,3 +60,14 @@ GESTURE_ACTIVE_THRESHOLD = 0.5
 GESTURE_RELEASE_THRESHOLD = 0.3
 # Segurar a expressão por esse tempo dispara uma vez; só rearma ao relaxar o rosto.
 GESTURE_HOLD_SECONDS = 0.5
+
+# --- Voz para texto (Vosk, offline) ---
+VOSK_MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "vosk-model-small-pt-0.3"
+VOSK_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip"
+VOICE_SAMPLE_RATE = 16000
+VOICE_BLOCK_SIZE = 4000  # amostras por bloco de áudio (~0,25 s)
+# Comandos falados sozinhos (a frase inteira precisa ser só o comando). O ditado começa desligado.
+VOICE_START_COMMANDS = {"iniciar ditado", "começar ditado", "ativar ditado", "ligar ditado"}
+VOICE_STOP_COMMANDS = {"parar ditado", "desativar ditado", "desligar ditado"}
+VOICE_SEND_COMMANDS = {"enviar", "mandar"}  # Enter
+VOICE_UNDO_COMMANDS = {"apagar", "desfazer"}  # apaga a última frase digitada

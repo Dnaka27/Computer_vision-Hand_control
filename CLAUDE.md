@@ -10,6 +10,7 @@ Windows project (webcam opened with `cv2.CAP_DSHOW`, `winsound` used for feedbac
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt   # setup (works on Python 3.14)
 .venv/Scripts/python main.py                  # face mode (default)
 .venv/Scripts/python main.py --mode hand      # hand mode
+.venv/Scripts/python main.py --no-voice       # without speech-to-text
 ```
 
 There is no test suite and no linter configured. `models/` (MediaPipe `.task` files) is git-ignored and downloaded on first run from `storage.googleapis.com`.
@@ -29,7 +30,9 @@ Face mode details that span files:
 - The frame is mirrored before the face model sees it, so `FaceReader` swaps blendshapes: the model's `eyeBlinkRight` is the user's left eye. `config.SWAP_EYES` flips this back if clicks come out inverted.
 - Cursor = nose tip (landmark 1, `landmarks.NOSE_TIP`) mapped through a small window around a recenterable neutral point, then smoothed with `OneEuroFilter` (`smoothing.py`). Hand mode uses `ExponentialSmoother` instead.
 - Eye state uses blendshape scores with hysteresis (`EYE_CLOSED_THRESHOLD` / `EYE_OPEN_THRESHOLD`). A wink fires on release after `WINK_MIN_SECONDS`, held past `WINK_DRAG_SECONDS` it becomes a drag. Both eyes closed counts as a natural blink and cancels a pending wink. The cursor freezes while a wink or expression forms so clicks do not move the target.
-- Keys in the camera window: `C` recenters, `P` pauses (only works while that window has focus), `ESC` exits.
+- Keys in the camera window: `C` recenters, `P` pauses, `V` toggles dictation (only while that window has focus), `ESC` exits.
+
+Voice (both modes, `voice.py`): `VoiceListener` reads the mic with `sounddevice` on a background thread and feeds Vosk (offline, `vosk-model-small-pt-0.3` zip fetched into `models/` by `ensure_model_dir`). `DictationController` gets final phrases: spoken commands (sets in `config.VOICE_*_COMMANDS`, whole phrase must match) start/stop dictation, press Enter or erase the last phrase; otherwise text is typed only while dictating. Typing goes through `text_input.type_text` (Win32 `SendInput` with `KEYEVENTF_UNICODE`) because `pyautogui.write` drops accented characters. Do not open the microphone in scratch scripts either.
 
 ## Conventions
 

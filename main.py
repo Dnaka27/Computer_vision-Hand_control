@@ -1,5 +1,6 @@
 import argparse
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
@@ -10,6 +11,24 @@ from hand_control import camera
 from hand_control.landmarks import INDEX_FINGER_TIP
 
 TEXT_COLOR = (255, 255, 255)
+
+
+def ascii_only(text):
+    """cv2.putText não desenha acentos; remove-os para o HUD."""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
+def start_voice():
+    """Retorna (dictation, listener) ou (None, None) se o microfone/modelo não estiver disponível."""
+    from hand_control.voice import DictationController, VoiceListener
+
+    print("Carregando reconhecimento de voz...")
+    dictation = DictationController()
+    try:
+        return dictation, VoiceListener(dictation)
+    except Exception as e:  # microfone ausente, download falhou etc.
+        print(f"Voz desativada: {e}")
+        return None, None
 
 
 def build_mode(mode):
@@ -55,7 +74,9 @@ def main():
     parser = argparse.ArgumentParser(description="Controle o mouse por visão computacional.")
     parser.add_argument("--mode", choices=("hand", "face"), default="face",
                         help="hand: gestos da mão; face: nariz move o cursor, piscar clica (padrão)")
-    mode = parser.parse_args().mode
+    parser.add_argument("--no-voice", action="store_true", help="desliga a voz para texto")
+    args = parser.parse_args()
+    mode = args.mode
 
     try:
         cap = camera.open_camera()
@@ -66,7 +87,8 @@ def main():
 
     print("Carregando modelos de detecção...")
     reader, controller, update, annotate = build_mode(mode)
-    keys = "ESC sai" + (", C recentraliza, P pausa" if mode == "face" else "")
+    dictation, listener = (None, None) if args.no_voice else start_voice()
+    keys = "ESC sai" + (", C recentraliza, P pausa" if mode == "face" else "") + (", V liga/desliga ditado" if dictation else "")
     print(f"Pronto. Janela da câmera aberta — {keys}.")
 
     try:
@@ -85,6 +107,10 @@ def main():
 
             cv2.putText(frame, f"Estado: {controller.status}", (10, 60),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, TEXT_COLOR, 2)
+            if dictation:
+                voice_text = f"Voz: {dictation.status}" + (f" | {dictation.partial}" if dictation.partial else "")
+                cv2.putText(frame, ascii_only(voice_text)[:70], (10, frame_height - 15),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, TEXT_COLOR, 2)
 
             cv2.imshow("Hand Control", frame)
 
@@ -95,7 +121,11 @@ def main():
                 controller.recenter()
             elif mode == "face" and key in (ord("p"), ord("P")):
                 controller.toggle_pause()
+            elif dictation and key in (ord("v"), ord("V")):
+                dictation.toggle()
     finally:
+        if listener:
+            listener.close()
         controller.shutdown()
         reader.close()
         cap.release()
