@@ -195,7 +195,7 @@ class FaceController:
             self._release_drag()
             self.status = "SOLTOU"
         elif self._left_start is not None and not self._left_closed:
-            if now - self._left_start >= config.WINK_MIN_SECONDS:
+            if now - self._left_start >= config.WINK_MIN_SECONDS_LEFT:
                 pyautogui.click()
                 self.status = "CLIQUE"
         self._left_start = None
@@ -210,7 +210,7 @@ class FaceController:
             return
 
         if self._right_start is not None and not self._right_closed:
-            if not self._right_cancelled and now - self._right_start >= config.WINK_MIN_SECONDS:
+            if not self._right_cancelled and now - self._right_start >= config.WINK_MIN_SECONDS_RIGHT:
                 pyautogui.click(button="right")
                 self.status = "CLIQUE DIREITO"
         self._right_start = None

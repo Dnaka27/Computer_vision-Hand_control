@@ -47,15 +47,16 @@ FACE_FILTER_BETA = 12.0
 # Pontuação de blendshape (0 = aberto, 1 = fechado). Olhos menores/puxados já leem acima de 0 abertos,
 # então os limiares são relativos à linha de base de cada olho (pontuação com o olho aberto, aprendida sozinha):
 # fecha acima de base + (1 - base) * CLOSED_RATIO, reabre abaixo de base + (1 - base) * OPEN_RATIO.
-EYE_CLOSED_RATIO = 0.5
-EYE_OPEN_RATIO = 0.3
+EYE_CLOSED_RATIO = 0.4
+EYE_OPEN_RATIO = 0.25
 # Quanto a linha de base acompanha o olho aberto a cada quadro (0,01 ≈ 3 s a 30 FPS).
 EYE_BASELINE_ADAPT = 0.01
 # Teto da linha de base, para o fechamento continuar alcançável.
 EYE_BASELINE_MAX = 0.6
 # Piscada de um olho mais curta que isso é ignorada. Piscar espontâneo dura ~50-145 ms e fecha os dois olhos;
-# estudos de gestos de pálpebra usam ~220 ms como limiar de fechamento voluntário.
-WINK_MIN_SECONDS = 0.2
+# estudos de gestos de pálpebra usam ~220 ms como limiar de fechamento voluntário. Um tempo por olho.
+WINK_MIN_SECONDS_LEFT = 0.25
+WINK_MIN_SECONDS_RIGHT = 0.35
 # Com os dois olhos acima do limiar (o outro olho costuma apertar junto), ainda é piscadela se o fechamento
 # relativo (0 = aberto na linha de base, 1 = fechado total) de um olho superar o do outro por esta margem.
 WINK_ASYMMETRY = 0.25
