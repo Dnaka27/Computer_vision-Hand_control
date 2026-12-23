@@ -43,6 +43,7 @@ export class HandController {
   private smoother = new ExponentialSmoother(config.CURSOR_SMOOTHING_ALPHA)
   private pinchStart: number | null = null
   private dragging = false
+  private releaseStart: number | null = null
   private fist: Pose
   private palm: Pose
   private pointer: Pointer
@@ -56,11 +57,19 @@ export class HandController {
   /** Landmarks em pixels do quadro espelhado, ou null se nenhuma mão foi detectada. */
   update(landmarks: Point[] | null, width: number, height: number, now: number) {
     if (!landmarks) {
+      if (this.dragging && !this.releaseAfterGrace(now)) return
       this.release()
       this.status = 'Sem mão'
       return
     }
     const states = fingerStates(landmarks)
+    if (this.dragging) {
+      // Arrastando, só o polegar solta; punho e palma não são avaliados.
+      this.move(landmarks, width, height)
+      if (!states[0]) this.releaseStart = null
+      this.status = states[0] && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
+      return
+    }
     const copying = this.fist.update(!states.some(Boolean), now)
     const pasting = this.palm.update(states.every(Boolean), now)
     if (copying || pasting) {
@@ -69,9 +78,8 @@ export class HandController {
       return
     }
 
-    const [x, y] = landmarks[INDEX_FINGER_TIP]
-    const [sx, sy] = this.smoother.update(x / width, y / height)
-    this.pointer.move(clamp01(sx), clamp01(sy))
+    // O cursor congela com o polegar recolhido, para clicar ou agarrar onde se mirou.
+    if (states[0] && this.pinchStart === null) this.move(landmarks, width, height)
     this.handleThumb(!states[0], now)
   }
 
@@ -82,16 +90,12 @@ export class HandController {
   private handleThumb(closed: boolean, now: number) {
     if (closed) {
       this.pinchStart ??= now
-      if (!this.dragging && now - this.pinchStart > config.DRAG_HOLD_SECONDS) {
+      if (now - this.pinchStart > config.DRAG_HOLD_SECONDS) {
         this.pointer.down()
         this.dragging = true
+        this.releaseStart = null
       }
       this.status = this.dragging ? 'Arrastando' : 'Polegar recolhido'
-      return
-    }
-    if (this.dragging) {
-      this.release()
-      this.status = 'Soltou'
       return
     }
     if (this.pinchStart !== null) {
@@ -101,6 +105,20 @@ export class HandController {
       this.status = 'Movendo'
     }
     this.pinchStart = null
+  }
+
+  private move(landmarks: Point[], width: number, height: number) {
+    const [x, y] = landmarks[INDEX_FINGER_TIP]
+    const [sx, sy] = this.smoother.update(x / width, y / height)
+    this.pointer.move(clamp01(sx), clamp01(sy))
+  }
+
+  /** Solta o arraste se o gesto continuar solto por DRAG_RELEASE_SECONDS. */
+  private releaseAfterGrace(now: number) {
+    this.releaseStart ??= now
+    if (now - this.releaseStart < config.DRAG_RELEASE_SECONDS) return false
+    this.release()
+    return true
   }
 
   private release() {

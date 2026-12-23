@@ -22,12 +22,12 @@ export function createPlayground(): Pointer {
 
   const say = (message: string) => (log.textContent = message)
 
-  const isOver = (element: HTMLElement) => {
+  const isOver = (element: HTMLElement, margin = 0) => {
     const box = element.getBoundingClientRect()
     const area = stage.getBoundingClientRect()
     const px = area.left + x
     const py = area.top + y
-    return px >= box.left && px <= box.right && py >= box.top && py <= box.bottom
+    return px >= box.left - margin && px <= box.right + margin && py >= box.top - margin && py <= box.bottom + margin
   }
 
   const placeTarget = () => {
@@ -35,7 +35,7 @@ export function createPlayground(): Pointer {
     target.dataset.button = right ? 'right' : 'left'
     target.textContent = right ? 'Direito' : 'Clique'
     target.style.left = `${5 + Math.random() * 70}%`
-    target.style.top = `${5 + Math.random() * 35}%`
+    target.style.top = `${10 + Math.random() * 20}%`
   }
 
   const press = (button: 'left' | 'right') => {
@@ -60,15 +60,17 @@ export function createPlayground(): Pointer {
     move(nx, ny) {
       x = nx * stage.clientWidth
       y = ny * stage.clientHeight
-      cursor.style.transform = `translate(${x}px, ${y}px)`
+      cursor.style.left = `${nx * 100}%`
+      cursor.style.top = `${ny * 100}%`
       if (grabbed) {
-        piece.style.left = `${x - grabbed.dx}px`
-        piece.style.top = `${y - grabbed.dy}px`
+        const within = (value: number, max: number) => Math.max(0, Math.min(value, max))
+        piece.style.left = `${(within(x - grabbed.dx, stage.clientWidth - piece.offsetWidth) / stage.clientWidth) * 100}%`
+        piece.style.top = `${(within(y - grabbed.dy, stage.clientHeight - piece.offsetHeight) / stage.clientHeight) * 100}%`
       }
     },
     down() {
       cursor.classList.add('held')
-      if (!isOver(piece)) return
+      if (!isOver(piece, 20)) return // margem: o cursor por gestos é menos preciso que o mouse
       const box = piece.getBoundingClientRect()
       const area = stage.getBoundingClientRect()
       grabbed = { dx: x - (box.left - area.left), dy: y - (box.top - area.top) }

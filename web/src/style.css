@@ -12,47 +12,50 @@
 }
 
 * { box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
 body { margin: 0; }
-main { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
-h1 { margin: 0 0 4px; }
-h2 { font-size: 1rem; margin: 24px 0 8px; }
-p { margin: 0 0 8px; }
-header p, dd, footer a { color: var(--muted); }
+main { display: flex; flex-direction: column; gap: 10px; height: 100vh; height: 100dvh; padding: 12px; }
+h1 { margin: 0; font-size: 1.4rem; }
+p { margin: 0; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+header p, dd, header a { color: var(--muted); }
+header a { margin-left: auto; font-size: 0.875rem; }
 
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
-fieldset { display: flex; gap: 16px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
-button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+fieldset { display: flex; gap: 16px; margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; }
+button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #06210f; font-weight: 600; }
 button:disabled { opacity: 0.45; cursor: default; }
 input { accent-color: var(--accent); }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 12px; }
 
-#stage { position: relative; height: 560px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; user-select: none; }
-#stage > div { position: absolute; display: grid; place-items: center; text-align: center; }
-#target { width: 96px; height: 96px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 600; }
+#stage { container-type: size; position: relative; min-height: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; user-select: none; }
+#stage > div { position: absolute; display: grid; place-items: center; text-align: center; font-size: clamp(0.75rem, 3cqmin, 1rem); }
+#target { width: clamp(56px, 18cqmin, 120px); aspect-ratio: 1; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 600; }
 #target[data-button='right'] { background: #b45309; }
-.score { position: absolute; top: 12px; right: 16px; color: var(--muted); }
-#piece { left: 6%; top: 60%; width: 96px; height: 72px; border-radius: 8px; background: #7c3aed; color: #fff; z-index: 1; }
-#drop { right: 6%; top: 57%; width: 150px; height: 104px; border: 2px dashed var(--muted); border-radius: 12px; color: var(--muted); }
+.score { position: absolute; top: 8px; right: 12px; color: var(--muted); }
+#piece { left: 6%; top: 52%; width: clamp(72px, 20cqmin, 130px); height: clamp(52px, 15cqmin, 96px); border-radius: 8px; background: #7c3aed; color: #fff; z-index: 1; }
+#drop { right: 6%; top: 50%; width: clamp(100px, 30cqmin, 190px); height: clamp(70px, 21cqmin, 134px); border: 2px dashed var(--muted); border-radius: 12px; color: var(--muted); }
 #drop.done { border-color: var(--accent); color: var(--accent); }
-#source, #paste { bottom: 24px; width: 42%; min-height: 56px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+#source, #paste { bottom: 4%; width: 42%; height: 12%; min-height: 40px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; }
 #source { left: 6%; }
 #source.selected { border-color: var(--accent); background: #173524; }
 #paste { right: 6%; color: var(--muted); }
 
-#cursor { left: -12px; top: -12px; width: 24px; height: 24px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; z-index: 2; }
+#cursor { left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; z-index: 2; }
 #cursor.held { background: var(--accent); }
 #cursor.pulse { animation: pulse 0.3s ease-out; }
 @keyframes pulse { from { box-shadow: 0 0 0 0 var(--accent); } to { box-shadow: 0 0 0 20px transparent; } }
 
-.camera { aspect-ratio: 4 / 3; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
+aside { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.camera { flex: 1; min-height: 0; max-height: 225px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
 video { display: none; }
-#log { color: var(--accent); min-height: 3em; }
+#log { color: var(--accent); }
+dl { display: grid; grid-template-columns: auto auto; gap: 4px 12px; justify-content: space-between; margin: 0; font-size: 0.8rem; }
 dt { font-weight: 600; }
-dd { margin: 0 0 8px; }
-footer { margin-top: 24px; }
+dd { margin: 0; text-align: right; }
 
 body[data-mode='face'] .hand-only,
 body[data-mode='hand'] .face-only { display: none !important; }
@@ -60,7 +63,22 @@ body[data-mode='hand'] .face-only { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; }
-  .camera { max-width: 260px; }
-  #stage { height: 440px; }
+  h1 { font-size: 1.2rem; }
+  header, button, fieldset, .info { font-size: 0.8rem; }
+  header a { font-size: 0.8rem; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  aside { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 8px; }
+  .camera { height: 96px; }
+  dl { grid-column: 1 / -1; font-size: 0.75rem; gap: 2px 8px; }
+}
+
+/* telas baixas (celular deitado) */
+@media (max-height: 500px) {
+  main { gap: 6px; padding: 8px; }
+  header p { display: none; }
+  .layout { grid-template-columns: minmax(0, 1fr) 240px; grid-template-rows: minmax(0, 1fr); }
+  aside { display: flex; gap: 4px; }
+  .camera { height: auto; }
+  .info, dl { font-size: 0.7rem; }
+  dl { gap: 0 6px; }
 }

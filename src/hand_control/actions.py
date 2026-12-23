@@ -22,6 +22,7 @@ class ActionController:
         self._pinch_active = False
         self._pinch_start_time = None
         self._dragging = False
+        self._release_start = None
 
         self._fist_start_time = None
         self._fist_armed = True
@@ -33,12 +34,25 @@ class ActionController:
     def update(self, reading, frame_width, frame_height):
         """Processa a leitura de um quadro (ou None, se nenhuma mão foi detectada)."""
         if reading is None:
+            if self._dragging and not self._release_after_grace(time.time()):
+                return
             self._release_transient_state()
             self.status = "SEM MAO"
             return
 
         landmarks_xy = reading.landmarks[:, :2]
         states = gesture_classifier.finger_states(landmarks_xy)
+        index_tip_px = landmarks_xy[INDEX_FINGER_TIP]
+        thumb_closed = gesture_classifier.is_thumb_closed(states)
+
+        if self._dragging:
+            # Arrastando, só o polegar solta; punho e palma não são avaliados.
+            self._move_cursor(index_tip_px, frame_width, frame_height)
+            if thumb_closed:
+                self._release_start = None
+            released = not thumb_closed and self._release_after_grace(time.time())
+            self.status = "SOLTOU" if released else "ARRASTANDO"
+            return
 
         is_copy_active = self._handle_hold_gesture(
             gesture_classifier.is_fist(states),
@@ -58,9 +72,10 @@ class ActionController:
             self.status = "COPIAR" if is_copy_active else "COLAR"
             return
 
-        index_tip_px = landmarks_xy[INDEX_FINGER_TIP]
-        self._move_cursor(index_tip_px, frame_width, frame_height)
-        self._handle_click_and_drag(gesture_classifier.is_thumb_closed(states))
+        # O cursor congela com o polegar recolhido, para clicar ou agarrar onde se mirou.
+        if not thumb_closed and not self._pinch_active:
+            self._move_cursor(index_tip_px, frame_width, frame_height)
+        self._handle_click_and_drag(thumb_closed)
 
     def shutdown(self):
         """Libera qualquer botão do mouse que tenha ficado pressionado."""
@@ -82,21 +97,16 @@ class ActionController:
                 self._pinch_active = True
                 self._pinch_start_time = time.time()
                 self.status = "POLEGAR RECOLHIDO"
-            elif self._dragging:
-                self.status = "ARRASTANDO"
             elif time.time() - self._pinch_start_time > config.DRAG_HOLD_SECONDS:
                 pyautogui.mouseDown()
                 self._dragging = True
+                self._release_start = None
                 self.status = "ARRASTANDO"
             else:
                 self.status = "POLEGAR RECOLHIDO"
             return
 
-        if self._dragging:
-            pyautogui.mouseUp()
-            self._dragging = False
-            self.status = "SOLTOU"
-        elif self._pinch_active:
+        if self._pinch_active:
             pyautogui.click()
             self.status = "CLIQUE"
         else:
@@ -121,6 +131,15 @@ class ActionController:
         if getattr(self, armed_attr) and held_seconds > hold_seconds:
             action()
             setattr(self, armed_attr, False)
+        return True
+
+    def _release_after_grace(self, now):
+        """Solta o arraste se o gesto continuar solto por DRAG_RELEASE_SECONDS."""
+        if self._release_start is None:
+            self._release_start = now
+        if now - self._release_start < config.DRAG_RELEASE_SECONDS:
+            return False
+        self._release_transient_state()
         return True
 
     def _release_transient_state(self):

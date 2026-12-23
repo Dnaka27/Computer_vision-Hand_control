@@ -65,6 +65,7 @@ export class FaceController {
   private leftStart: number | null = null
   private rightStart: number | null = null
   private dragging = false
+  private releaseStart: number | null = null
   private browActive = false
   private copyGesture = new HoldGesture(config.GESTURE_HOLD_SECONDS)
   private pointer: Pointer
@@ -85,7 +86,7 @@ export class FaceController {
 
   update(reading: FaceReading | null, now: number) {
     if (!reading) {
-      this.releaseDrag()
+      if (this.dragging && !this.releaseAfterGrace(now)) return
       this.leftStart = this.rightStart = null
       this.leftEye.closed = this.rightEye.closed = false
       this.browActive = false
@@ -131,20 +132,25 @@ export class FaceController {
   }
 
   private handleLeft(winking: boolean, closed: boolean, bothClosed: boolean, now: number) {
+    if (this.dragging) {
+      // Arrastando, só a reabertura do olho esquerdo solta; o outro olho não interfere.
+      if (closed) this.releaseStart = null
+      this.status = !closed && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
+      return
+    }
     if (bothClosed) this.leftStart = null // piscar natural, não é clique
     if (winking) {
       this.leftStart ??= now
-      if (!this.dragging && now - this.leftStart > config.WINK_DRAG_SECONDS) {
+      if (now - this.leftStart > config.WINK_DRAG_SECONDS) {
         this.pointer.down()
         this.dragging = true
+        this.releaseStart = null
+        this.leftStart = null
       }
       this.status = this.dragging ? 'Arrastando' : 'Olho esquerdo'
       return
     }
-    if (this.dragging) {
-      this.releaseDrag()
-      this.status = 'Soltou'
-    } else if (this.leftStart !== null && !closed && now - this.leftStart >= config.WINK_MIN_SECONDS_LEFT) {
+    if (this.leftStart !== null && !closed && now - this.leftStart >= config.WINK_MIN_SECONDS_LEFT) {
       this.pointer.click()
       this.status = 'Clique'
     }
@@ -173,6 +179,14 @@ export class FaceController {
     } else if (active) {
       this.status = 'Sobrancelhas'
     }
+  }
+
+  /** Solta o arraste se o gesto continuar solto por DRAG_RELEASE_SECONDS. */
+  private releaseAfterGrace(now: number) {
+    this.releaseStart ??= now
+    if (now - this.releaseStart < config.DRAG_RELEASE_SECONDS) return false
+    this.releaseDrag()
+    return true
   }
 
   private releaseDrag() {

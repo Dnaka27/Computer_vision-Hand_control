@@ -22,6 +22,9 @@ CURSOR_SMOOTHING_ALPHA = 0.4
 # Recolhido e solto rápido = clique. Segurar recolhido além do tempo abaixo = drag.
 DRAG_HOLD_SECONDS = 0.35
 
+# Arrastando, o gesto precisa ficar solto por esse tempo para soltar o botão (ignora falhas de um quadro).
+DRAG_RELEASE_SECONDS = 0.2
+
 # --- Copiar / colar (mão fechada / mão aberta sustentadas) ---
 # Dispara uma vez por gesto sustentado; só re-arma quando a mão volta a um
 # estado neutro (nem punho fechado, nem palma totalmente aberta).

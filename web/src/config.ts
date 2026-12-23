@@ -8,6 +8,7 @@ export const MIN_FACE_DETECTION_CONFIDENCE = 0.5
 
 export const CURSOR_SMOOTHING_ALPHA = 0.4
 export const DRAG_HOLD_SECONDS = 0.35
+export const DRAG_RELEASE_SECONDS = 0.2
 export const COPY_PASTE_HOLD_SECONDS = 0.4
 
 export const FACE_WINDOW_WIDTH = 0.28

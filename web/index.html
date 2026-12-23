@@ -12,6 +12,7 @@
       <header>
         <h1>Hand Control</h1>
         <p>Controle um cursor com o rosto ou a mão pela webcam. O vídeo é processado no seu navegador e não é enviado a nenhum servidor.</p>
+        <a href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
       </header>
 
       <div class="toolbar">
@@ -41,10 +42,11 @@
             <canvas id="preview" width="640" height="480" aria-label="Imagem da câmera espelhada"></canvas>
             <video id="video" muted playsinline></video>
           </div>
-          <p class="state">Estado: <strong id="status" role="status">Câmera desligada</strong></p>
-          <p id="log" role="status">Ligue a câmera para começar.</p>
+          <div class="info">
+            <p>Estado: <strong id="status" role="status">Câmera desligada</strong></p>
+            <p id="log" role="status">Ligue a câmera para começar.</p>
+          </div>
 
-          <h2>Gestos</h2>
           <dl class="face-only">
             <dt>Mover o nariz</dt><dd>Move o cursor</dd>
             <dt>Piscar o olho esquerdo</dt><dd>Clique</dd>
@@ -61,10 +63,6 @@
           </dl>
         </aside>
       </div>
-
-      <footer>
-        <a href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão para desktop, que controla o mouse do computador, no GitHub</a>
-      </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

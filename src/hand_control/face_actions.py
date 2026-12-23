@@ -74,6 +74,7 @@ class FaceController:
         self._left_start = None
         self._right_start = None
         self._dragging = False
+        self._release_start = None
 
         self._brow_active = False
         self._copy_gesture = _HoldGesture(config.GESTURE_HOLD_SECONDS)
@@ -99,7 +100,8 @@ class FaceController:
     def update(self, reading):
         """Processa a leitura de um quadro (ou None, se nenhum rosto foi detectado)."""
         if reading is None:
-            self._release_drag()
+            if self._dragging and not self._release_after_grace(time.time()):
+                return
             self._left_start = self._right_start = None
             self._left_closed = self._right_closed = self.left_eye.closed = self.right_eye.closed = False
             self._brow_active = self._jaw_open = self._right_cancelled = False
@@ -176,25 +178,29 @@ class FaceController:
         pyautogui.moveTo(*self._cursor)
 
     def _handle_left(self, winking, both_closed, now):
+        if self._dragging:
+            # Arrastando, só a reabertura do olho esquerdo solta; o outro olho não interfere.
+            if self._left_closed:
+                self._release_start = None
+            released = not self._left_closed and self._release_after_grace(now)
+            self.status = "SOLTOU" if released else "ARRASTANDO"
+            return
         if both_closed:
             self._left_start = None  # piscar natural (os dois olhos), não é clique
         if winking:
             if self._left_start is None:
                 self._left_start = now
-            if self._dragging:
-                self.status = "ARRASTANDO"
-            elif now - self._left_start > config.WINK_DRAG_SECONDS:
+            if now - self._left_start > config.WINK_DRAG_SECONDS:
                 pyautogui.mouseDown()
                 self._dragging = True
+                self._release_start = None
+                self._left_start = None
                 self.status = "ARRASTANDO"
             else:
                 self.status = "OLHO ESQ"
             return
 
-        if self._dragging:
-            self._release_drag()
-            self.status = "SOLTOU"
-        elif self._left_start is not None and not self._left_closed:
+        if self._left_start is not None and not self._left_closed:
             if now - self._left_start >= config.WINK_MIN_SECONDS_LEFT:
                 pyautogui.click()
                 self.status = "CLIQUE"
@@ -215,6 +221,15 @@ class FaceController:
                 self.status = "CLIQUE DIREITO"
         self._right_start = None
         self._right_cancelled = False
+
+    def _release_after_grace(self, now):
+        """Solta o arraste se o gesto continuar solto por DRAG_RELEASE_SECONDS."""
+        if self._release_start is None:
+            self._release_start = now
+        if now - self._release_start < config.DRAG_RELEASE_SECONDS:
+            return False
+        self._release_drag()
+        return True
 
     def _release_drag(self):
         if self._dragging:
