@@ -13,6 +13,20 @@ Control your mouse cursor with your hand or with your head and eyes, captured th
 
 ---
 
+## Web demo
+
+Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScript), driving a virtual cursor inside a test area. Video never leaves the device.
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+To deploy on Vercel, set the project root directory to `web`; `web/vercel.json` adds the security headers.
+
+---
+
 ## Face mode (default)
 
 ```bash

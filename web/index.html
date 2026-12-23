@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Controle um cursor com o rosto ou a mão pela webcam, direto no navegador." />
+    <title>Hand Control: cursor por visão computacional</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body data-mode="face">
+    <main>
+      <header>
+        <h1>Hand Control</h1>
+        <p>Controle um cursor com o rosto ou a mão pela webcam. O vídeo é processado no seu navegador e não é enviado a nenhum servidor.</p>
+      </header>
+
+      <div class="toolbar">
+        <fieldset>
+          <legend class="sr-only">Modo de controle</legend>
+          <label><input type="radio" name="mode" value="face" checked /> Rosto</label>
+          <label><input type="radio" name="mode" value="hand" /> Mão</label>
+        </fieldset>
+        <button id="start" class="primary" type="button">Ligar câmera</button>
+        <button id="recenter" class="face-only" type="button" disabled>Recentralizar (C)</button>
+        <button id="pause" class="face-only" type="button" disabled>Pausar (P)</button>
+      </div>
+
+      <div class="layout">
+        <section id="stage" aria-label="Área de teste">
+          <div id="target"></div>
+          <p class="score">Alvos: <strong id="score">0</strong></p>
+          <div id="piece">Arraste</div>
+          <div id="drop">Solte aqui</div>
+          <div id="source">Olá, visão computacional</div>
+          <div id="paste" class="hand-only">Cole aqui</div>
+          <div id="cursor" aria-hidden="true"></div>
+        </section>
+
+        <aside>
+          <div class="camera">
+            <canvas id="preview" width="640" height="480" aria-label="Imagem da câmera espelhada"></canvas>
+            <video id="video" muted playsinline></video>
+          </div>
+          <p class="state">Estado: <strong id="status" role="status">Câmera desligada</strong></p>
+          <p id="log" role="status">Ligue a câmera para começar.</p>
+
+          <h2>Gestos</h2>
+          <dl class="face-only">
+            <dt>Mover o nariz</dt><dd>Move o cursor</dd>
+            <dt>Piscar o olho esquerdo</dt><dd>Clique</dd>
+            <dt>Segurar o olho esquerdo fechado</dt><dd>Arrastar</dd>
+            <dt>Piscar o olho direito</dt><dd>Clique direito</dd>
+            <dt>Levantar as sobrancelhas</dt><dd>Copiar</dd>
+          </dl>
+          <dl class="hand-only">
+            <dt>Mover o indicador</dt><dd>Move o cursor</dd>
+            <dt>Recolher o polegar e soltar</dt><dd>Clique</dd>
+            <dt>Segurar o polegar recolhido</dt><dd>Arrastar</dd>
+            <dt>Fechar a mão</dt><dd>Copiar</dd>
+            <dt>Abrir a palma</dt><dd>Colar</dd>
+          </dl>
+        </aside>
+      </div>
+
+      <footer>
+        <a href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão para desktop, que controla o mouse do computador, no GitHub</a>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -34,6 +34,10 @@ Face mode details that span files:
 
 Voice (both modes, `voice.py`): `VoiceListener` reads the mic with `sounddevice` on a background thread; `SpeechSegmenter` (energy VAD with adaptive noise floor) cuts phrases at a pause, and each phrase is transcribed with faster-whisper (`WHISPER_MODEL`, CPU int8, downloaded from Hugging Face into `models/whisper` on first run; ~1.5 s per phrase with `small`). It is not word-by-word streaming. While dictation is off only phrases up to `VOICE_COMMAND_MAX_SECONDS` are transcribed, to hear the start command without burning CPU. `DictationController` gets final phrases: spoken commands (sets in `config.VOICE_*_COMMANDS`, whole phrase must match, punctuation and case ignored since Whisper adds them) start/stop dictation, press Enter or erase the last phrase; otherwise text is typed only while dictating. Typing goes through `text_input.type_text` (Win32 `SendInput` with `KEYEVENTF_UNICODE`) because `pyautogui.write` drops accented characters. Do not open the microphone in scratch scripts either: test with a wav synthesized by Windows SAPI (`Microsoft Maria Desktop`, pt-BR) fed to `SpeechSegmenter` / `VoiceListener.transcribe`.
 
+## Web demo (`web/`)
+
+Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. `@mediapipe/tasks-vision` is pinned to 0.10.35 because 1.x sends usage metrics to Google. New external origins must be added to the CSP in `web/vercel.json`.
+
 ## Conventions
 
 - UI strings, status labels and comments are in Portuguese; keep that.
