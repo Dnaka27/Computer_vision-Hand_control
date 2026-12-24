@@ -10,4 +10,7 @@ export interface Pointer {
   paste(): void
 }
 
+/** Gesto em andamento ou recém-disparado, para o retorno visual. */
+export type Gesture = 'move' | 'click' | 'drag' | 'right' | 'copy' | 'paste'
+
 export const clamp01 = (value: number) => Math.max(0, Math.min(1, value))

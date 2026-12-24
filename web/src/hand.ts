@@ -1,5 +1,5 @@
 import * as config from './config.ts'
-import { clamp01, type Pointer } from './pointer.ts'
+import { clamp01, type Gesture, type Pointer } from './pointer.ts'
 import { ExponentialSmoother, type Point } from './smoothing.ts'
 
 const WRIST = 0
@@ -24,6 +24,10 @@ class Pose {
     this.action = action
   }
 
+  progress(now: number) {
+    return this.start === null ? 0 : clamp01((now - this.start) / config.COPY_PASTE_HOLD_SECONDS)
+  }
+
   update(active: boolean, now: number) {
     if (!active) {
       this.start = null
@@ -40,6 +44,8 @@ class Pose {
 
 export class HandController {
   status = 'Aguardando'
+  gesture: Gesture | null = null
+  progress = 0
   private smoother = new ExponentialSmoother(config.CURSOR_SMOOTHING_ALPHA)
   private pinchStart: number | null = null
   private dragging = false
@@ -56,6 +62,8 @@ export class HandController {
 
   /** Landmarks em pixels do quadro espelhado, ou null se nenhuma mão foi detectada. */
   update(landmarks: Point[] | null, width: number, height: number, now: number) {
+    this.gesture = null
+    this.progress = 0
     if (!landmarks) {
       if (this.dragging && !this.releaseAfterGrace(now)) return
       this.release()
@@ -68,6 +76,8 @@ export class HandController {
       this.move(landmarks, width, height)
       if (!states[0]) this.releaseStart = null
       this.status = states[0] && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
+      this.gesture = 'drag'
+      this.progress = 1
       return
     }
     const copying = this.fist.update(!states.some(Boolean), now)
@@ -75,6 +85,8 @@ export class HandController {
     if (copying || pasting) {
       this.release()
       this.status = copying ? 'Copiar' : 'Colar'
+      this.gesture = copying ? 'copy' : 'paste'
+      this.progress = (copying ? this.fist : this.palm).progress(now)
       return
     }
 
@@ -96,13 +108,17 @@ export class HandController {
         this.releaseStart = null
       }
       this.status = this.dragging ? 'Arrastando' : 'Polegar recolhido'
+      this.gesture = this.dragging ? 'drag' : 'click'
+      this.progress = clamp01((now - this.pinchStart) / config.DRAG_HOLD_SECONDS)
       return
     }
     if (this.pinchStart !== null) {
       this.pointer.click()
       this.status = 'Clique'
+      this.gesture = 'click'
     } else {
       this.status = 'Movendo'
+      this.gesture = 'move'
     }
     this.pinchStart = null
   }

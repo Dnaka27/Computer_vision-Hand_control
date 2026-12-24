@@ -4,65 +4,91 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Controle um cursor com o rosto ou a mão pela webcam, direto no navegador." />
+    <meta name="theme-color" content="#101a4a" />
     <title>Hand Control: cursor por visão computacional</title>
     <link rel="icon" href="data:," />
   </head>
-  <body data-mode="face">
-    <main>
-      <header>
-        <h1>Hand Control</h1>
-        <p>Controle um cursor com o rosto ou a mão pela webcam. O vídeo é processado no seu navegador e não é enviado a nenhum servidor.</p>
-        <a href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
-      </header>
-
-      <div class="toolbar">
-        <fieldset>
-          <legend class="sr-only">Modo de controle</legend>
-          <label><input type="radio" name="mode" value="face" checked /> Rosto</label>
-          <label><input type="radio" name="mode" value="hand" /> Mão</label>
-        </fieldset>
-        <button id="start" class="primary" type="button">Ligar câmera</button>
-        <button id="recenter" class="face-only" type="button" disabled>Recentralizar (C)</button>
-        <button id="pause" class="face-only" type="button" disabled>Pausar (P)</button>
+  <body data-mode="face" data-state="off">
+    <header>
+      <h1>Hand Control</h1>
+      <fieldset>
+        <legend class="sr-only">Modo de controle</legend>
+        <label><input type="radio" name="mode" value="face" checked /><span>Rosto</span></label>
+        <label><input type="radio" name="mode" value="hand" /><span>Mão</span></label>
+      </fieldset>
+      <p class="state"><span class="sr-only">Estado: </span><strong id="status" role="status">Câmera desligada</strong></p>
+      <div class="actions">
+        <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
+        <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
+        <button id="stop" type="button">Desligar <kbd>Esc</kbd></button>
       </div>
+      <a href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
+    </header>
 
-      <div class="layout">
-        <section id="stage" aria-label="Área de teste">
+    <main>
+      <section id="stage" aria-label="Área de teste">
+        <canvas id="room" aria-hidden="true"></canvas>
+
+        <div class="intro">
+          <h2><span class="face-only">Mova o cursor com o rosto</span><span class="hand-only">Mova o cursor com a mão</span></h2>
+          <p>O vídeo é processado no seu navegador e não é enviado a nenhum servidor.</p>
+          <button id="start" class="primary" type="button">Ligar câmera</button>
+          <p id="error" role="alert"></p>
+        </div>
+
+        <div class="game">
+          <p id="log" role="status"></p>
+          <p class="score">Alvos <strong id="score">0</strong></p>
           <div id="target"></div>
-          <p class="score">Alvos: <strong id="score">0</strong></p>
           <div id="piece">Arraste</div>
           <div id="drop">Solte aqui</div>
           <div id="source">Olá, visão computacional</div>
           <div id="paste" class="hand-only">Cole aqui</div>
           <div id="cursor" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <aside tabindex="0" aria-label="Câmera e guia de gestos">
+        <div class="camera">
+          <canvas id="preview" width="640" height="480" aria-label="Imagem da câmera espelhada"></canvas>
+          <video id="video" muted playsinline></video>
+          <p>A imagem da câmera aparece aqui</p>
+        </div>
+
+        <div class="eyes face-only" aria-hidden="true">
+          <span>Olho esquerdo</span><div id="eye-left" class="meter"></div>
+          <span>Olho direito</span><div id="eye-right" class="meter"></div>
+        </div>
+
+        <section class="guide">
+          <h2>Gestos</h2>
+          <ul class="face-only">
+            <li data-gesture="move"><b>Mover o nariz</b><span>Move o cursor</span></li>
+            <li data-gesture="click"><b>Piscar o olho esquerdo</b><span>Clique</span></li>
+            <li data-gesture="drag"><b>Manter o esquerdo fechado</b><span>Arrastar</span></li>
+            <li data-gesture="right"><b>Piscar o olho direito</b><span>Clique direito</span></li>
+            <li data-gesture="copy"><b>Levantar as sobrancelhas</b><span>Copiar</span></li>
+          </ul>
+          <ul class="hand-only">
+            <li data-gesture="move"><b>Mover o indicador</b><span>Move o cursor</span></li>
+            <li data-gesture="click"><b>Recolher o polegar e soltar</b><span>Clique</span></li>
+            <li data-gesture="drag"><b>Manter o polegar recolhido</b><span>Arrastar</span></li>
+            <li data-gesture="copy"><b>Fechar a mão</b><span>Copiar</span></li>
+            <li data-gesture="paste"><b>Abrir a palma</b><span>Colar</span></li>
+          </ul>
         </section>
 
-        <aside>
-          <div class="camera">
-            <canvas id="preview" width="640" height="480" aria-label="Imagem da câmera espelhada"></canvas>
-            <video id="video" muted playsinline></video>
-          </div>
-          <div class="info">
-            <p>Estado: <strong id="status" role="status">Câmera desligada</strong></p>
-            <p id="log" role="status">Ligue a câmera para começar.</p>
-          </div>
-
-          <dl class="face-only">
-            <dt>Mover o nariz</dt><dd>Move o cursor</dd>
-            <dt>Piscar o olho esquerdo</dt><dd>Clique</dd>
-            <dt>Segurar o olho esquerdo fechado</dt><dd>Arrastar</dd>
-            <dt>Piscar o olho direito</dt><dd>Clique direito</dd>
-            <dt>Levantar as sobrancelhas</dt><dd>Copiar</dd>
-          </dl>
-          <dl class="hand-only">
-            <dt>Mover o indicador</dt><dd>Move o cursor</dd>
-            <dt>Recolher o polegar e soltar</dt><dd>Clique</dd>
-            <dt>Segurar o polegar recolhido</dt><dd>Arrastar</dd>
-            <dt>Fechar a mão</dt><dd>Copiar</dd>
-            <dt>Abrir a palma</dt><dd>Colar</dd>
-          </dl>
-        </aside>
-      </div>
+        <section class="tasks">
+          <h2>Experimente</h2>
+          <ol>
+            <li data-task="click">Clicar no alvo</li>
+            <li data-task="right" class="face-only">Clique direito no alvo laranja</li>
+            <li data-task="drag">Levar a peça até a área</li>
+            <li data-task="copy">Selecionar e copiar o texto</li>
+            <li data-task="paste" class="hand-only">Colar o texto</li>
+          </ol>
+        </section>
+      </aside>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

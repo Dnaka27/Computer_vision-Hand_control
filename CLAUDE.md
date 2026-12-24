@@ -36,7 +36,7 @@ Voice (both modes, `voice.py`): `VoiceListener` reads the mic with `sounddevice`
 
 ## Web demo (`web/`)
 
-Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. `@mediapipe/tasks-vision` is pinned to 0.10.35 because 1.x sends usage metrics to Google. New external origins must be added to the CSP in `web/vercel.json`.
+Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. The controllers' `gesture` / `progress` fields (UI feedback) and the 3D room (`room.ts`, hand-rolled perspective on 2D canvas) exist only in the web demo. `@mediapipe/tasks-vision` is pinned to 0.10.35 because 1.x sends usage metrics to Google. New external origins must be added to the CSP in `web/vercel.json`.
 
 ## Conventions
 
