@@ -16,7 +16,6 @@ export type Figure = 'face' | 'hand'
 type Vec = [number, number, number]
 type Edge = [number, number]
 
-const FRAME_ASPECT = 4 / 3
 const toEdges = (list: { start: number; end: number }[]): Edge[] => list.map((c) => [c.start, c.end])
 
 /** Figuras de repouso, em unidades da altura da sala e centradas na origem. */
@@ -57,6 +56,7 @@ export function createRoom(canvas: HTMLCanvasElement) {
   let figure: Figure = 'face'
   let mesh: Landmark[] | null = null
   let highlight = false
+  let aspect = 4 / 3 // proporção do quadro da câmera; em pé no celular
   let idle = idleHead()
   let faceEdges: Edge[] | null = null
   let handEdges: Edge[] | null = null
@@ -110,8 +110,7 @@ export function createRoom(canvas: HTMLCanvasElement) {
 
   function drawRoom() {
     const depth = Math.max(width, height) * 0.9
-    const columns = 14
-    const rows = 10
+    const [columns, rows] = width < height ? [10, 14] : [14, 10]
     const layers = 8
     context.lineWidth = 1
     // Desenhada em fatias, cada uma mais apagada que a anterior (névoa de profundidade).
@@ -142,12 +141,12 @@ export function createRoom(canvas: HTMLCanvasElement) {
   function figurePoints(time: number): { points: Vec[]; edges: Edge[] } {
     const middle = Math.max(width, height) * 0.3
     if (mesh) {
-      // Mantém a posição do quadro da câmera; a altura da sala equivale à altura do quadro.
-      const frame = height * 0.95
+      // Mantém a posição do quadro da câmera, encaixado inteiro na sala.
+      const frame = Math.min(height, width / aspect) * 0.95
       const points = mesh.map((p): Vec => [
-        width / 2 + (p.x - 0.5) * frame * FRAME_ASPECT,
+        width / 2 + (p.x - 0.5) * frame * aspect,
         height / 2 + (p.y - 0.5) * frame,
-        middle + p.z * frame * FRAME_ASPECT,
+        middle + p.z * frame * aspect,
       ])
       if (figure === 'face') faceEdges ??= toEdges(FaceLandmarker.FACE_LANDMARKS_TESSELATION)
       else handEdges ??= toEdges(HandLandmarker.HAND_CONNECTIONS)
@@ -229,8 +228,9 @@ export function createRoom(canvas: HTMLCanvasElement) {
       mesh = null
     },
     /** `eye` é o ponto (0-1) do quadro que define de onde se olha a sala. */
-    track(next: Landmark[] | null, eye: [number, number] | null, active: boolean) {
+    track(next: Landmark[] | null, eye: [number, number] | null, active: boolean, ratio = aspect) {
       mesh = next
+      aspect = ratio
       highlight = active
       targetX = eye ? Math.max(-0.5, Math.min(0.5, (eye[0] - 0.5) * 1.6)) : 0
       targetY = eye ? Math.max(-0.5, Math.min(0.5, (eye[1] - 0.5) * 1.6)) : 0

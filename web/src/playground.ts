@@ -22,7 +22,16 @@ export function createPlayground(): Pointer & { reset(): void } {
   let grabbed: { dx: number; dy: number } | null = null
 
   const say = (message: string) => (log.textContent = message)
-  const complete = (task: string) => $(`[data-task="${task}"]`).classList.add('done')
+  // Conta só as tarefas do modo atual, para o título do roteiro recolhido.
+  const countTasks = () => {
+    const other = document.body.dataset.mode === 'face' ? 'hand-only' : 'face-only'
+    const tasks = [...document.querySelectorAll(`[data-task]:not(.${other})`)]
+    $('#task-count').textContent = `${tasks.filter((task) => task.classList.contains('done')).length}/${tasks.length}`
+  }
+  const complete = (task: string) => {
+    $(`[data-task="${task}"]`).classList.add('done')
+    countTasks()
+  }
 
   const isOver = (element: HTMLElement, margin = 0) => {
     const box = element.getBoundingClientRect()
@@ -57,6 +66,8 @@ export function createPlayground(): Pointer & { reset(): void } {
       say(button === 'left' ? 'Clique fora do alvo.' : 'Clique direito fora do alvo.')
     }
   }
+
+  countTasks()
 
   const pointer = {
     move(nx: number, ny: number) {
@@ -115,6 +126,7 @@ export function createPlayground(): Pointer & { reset(): void } {
       piece.removeAttribute('style')
       for (const element of [cursor, piece, dropZone, source]) element.classList.remove('held', 'grabbed', 'done', 'selected', 'hover')
       document.querySelectorAll('[data-task]').forEach((task) => task.classList.remove('done'))
+      countTasks()
       say('Acerte o alvo.')
       placeTarget()
       pointer.move(0.5, 0.5)

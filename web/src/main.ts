@@ -36,6 +36,11 @@ const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.qu
 const GESTURE_LINGER_MS = 450 // um clique dura um quadro; a linha do guia fica acesa mais que isso
 
 const playground = createPlayground()
+// Guia e roteiro começam recolhidos no celular, para a área de teste ficar maior.
+const compact = matchMedia('(max-width: 800px), (max-height: 500px)')
+const fold = () => document.querySelectorAll('details').forEach((section) => (section.open = !compact.matches))
+compact.addEventListener('change', fold)
+fold()
 const room = createRoom($<HTMLCanvasElement>('#room'))
 const video = $<HTMLVideoElement>('#video')
 const canvas = $<HTMLCanvasElement>('#preview')
@@ -192,9 +197,11 @@ function tick() {
   loop = requestAnimationFrame(tick)
   if (!session || video.readyState < 2 || video.currentTime === lastFrame) return
   lastFrame = video.currentTime
-  if (canvas.width !== video.videoWidth) {
+  // No celular a câmera entrega o quadro em pé, e girar o aparelho troca a proporção.
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
+    canvas.parentElement!.style.setProperty('--video-ratio', `${video.videoWidth} / ${video.videoHeight}`)
   }
   context.save()
   context.scale(-1, 1)
@@ -209,7 +216,7 @@ function tick() {
     frames = busyMs = 0
     statsAt = now
   }
-  room.track(frame.mesh, frame.eye, frame.gesture !== null && frame.gesture !== 'move')
+  room.track(frame.mesh, frame.eye, frame.gesture !== null && frame.gesture !== 'move', canvas.width / canvas.height)
   showFeedback(frame, now)
 }
 
@@ -222,6 +229,7 @@ function stop(message = 'Câmera desligada') {
   stream = null
   context.clearRect(0, 0, canvas.width, canvas.height)
   room.track(null, null, false)
+  canvas.parentElement!.style.removeProperty('--video-ratio')
   litRow?.classList.remove('active')
   litRow = null
   cursor.style.setProperty('--progress', '0')
@@ -250,7 +258,7 @@ async function start() {
     session = created
     setState('on', 'Câmera ligada')
     playground.reset()
-    if (mode === 'face' && !savedCalibration()) $('#log').textContent = 'Comece calibrando os olhos (tecla K).'
+    if (mode === 'face' && !savedCalibration()) $('#log').textContent = 'Comece calibrando os olhos (botão Calibrar).'
     tick()
   } catch (error) {
     if (current !== generation) return
