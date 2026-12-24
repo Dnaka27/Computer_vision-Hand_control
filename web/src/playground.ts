@@ -79,7 +79,7 @@ export function createPlayground(): Pointer & { reset(): void } {
       const area = stage.getBoundingClientRect()
       grabbed = { dx: x - (box.left - area.left), dy: y - (box.top - area.top) }
       piece.classList.add('grabbed')
-      say('Segurando a peça.')
+      say('Objeto selecionado.')
     },
     up() {
       cursor.classList.remove('held')
@@ -90,7 +90,7 @@ export function createPlayground(): Pointer & { reset(): void } {
       const done = isOver(dropZone)
       dropZone.classList.toggle('done', done)
       if (done) complete('drag')
-      say(done ? 'Peça entregue.' : 'Peça solta fora da área.')
+      say(done ? 'Objeto no destino.' : 'Objeto solto fora do destino.')
     },
     click: () => press('left'),
     rightClick: () => press('right'),

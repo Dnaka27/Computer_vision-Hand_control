@@ -76,12 +76,20 @@ export function createRoom(canvas: HTMLCanvasElement) {
     context.setTransform(ratio, 0, 0, ratio, 0, 0)
   }).observe(canvas)
 
-  // Sem câmera, o mouse ou o toque faz o papel da cabeça.
-  canvas.parentElement!.addEventListener('pointermove', (event) => {
+  // Sem câmera, o mouse ou o toque faz o papel da cabeça; arrastar gira a figura.
+  const host = canvas.parentElement!
+  let turn = 0
+  let dragX: number | null = null
+  host.addEventListener('pointerdown', (event) => (dragX = event.clientX))
+  addEventListener('pointerup', () => (dragX = null))
+  host.addEventListener('pointermove', (event) => {
     if (mesh) return
     const box = canvas.getBoundingClientRect()
     targetX = (event.clientX - box.left) / box.width - 0.5
     targetY = (event.clientY - box.top) / box.height - 0.5
+    if (dragX === null) return
+    turn += (event.clientX - dragX) * 0.012
+    dragX = event.clientX
   })
 
   /** Projeta um ponto da sala (x, y na tela; z para dentro) com o observador deslocado. */
@@ -102,29 +110,33 @@ export function createRoom(canvas: HTMLCanvasElement) {
 
   function drawRoom() {
     const depth = Math.max(width, height) * 0.9
-    const columns = 8
-    const rows = 6
+    const columns = 14
+    const rows = 10
+    const layers = 8
     context.lineWidth = 1
-    context.strokeStyle = 'rgba(150, 172, 255, 0.22)'
-    context.beginPath()
-    for (let i = 0; i <= columns; i++) {
-      const x = (i / columns) * width
-      line([x, 0, 0], [x, 0, depth])
-      line([x, height, 0], [x, height, depth])
+    // Desenhada em fatias, cada uma mais apagada que a anterior (névoa de profundidade).
+    for (let layer = 0; layer < layers; layer++) {
+      const near = (layer / layers) * depth
+      const far = ((layer + 1) / layers) * depth
+      const alpha = 0.26 * (1 - layer / layers) + 0.04
+      context.strokeStyle = `rgba(125, 156, 196, ${alpha})`
+      context.beginPath()
+      for (let i = 0; i <= columns; i++) {
+        const x = (i / columns) * width
+        line([x, 0, near], [x, 0, far])
+        line([x, height, near], [x, height, far])
+      }
+      for (let i = 1; i < rows; i++) {
+        const y = (i / rows) * height
+        line([0, y, near], [0, y, far])
+        line([width, y, near], [width, y, far])
+      }
+      line([0, 0, far], [width, 0, far])
+      line([width, 0, far], [width, height, far])
+      line([width, height, far], [0, height, far])
+      line([0, height, far], [0, 0, far])
+      context.stroke()
     }
-    for (let i = 1; i < rows; i++) {
-      const y = (i / rows) * height
-      line([0, y, 0], [0, y, depth])
-      line([width, y, 0], [width, y, depth])
-    }
-    for (let i = 1; i <= 6; i++) {
-      const z = (i / 6) ** 1.3 * depth
-      line([0, 0, z], [width, 0, z])
-      line([width, 0, z], [width, height, z])
-      line([width, height, z], [0, height, z])
-      line([0, height, z], [0, 0, z])
-    }
-    context.stroke()
   }
 
   function figurePoints(time: number): { points: Vec[]; edges: Edge[] } {
@@ -141,7 +153,7 @@ export function createRoom(canvas: HTMLCanvasElement) {
       else handEdges ??= toEdges(HandLandmarker.HAND_CONNECTIONS)
       return { points, edges: (figure === 'face' ? faceEdges : handEdges)! }
     }
-    const angle = still.matches ? 0.4 : Math.sin(time / 2600) * 0.7
+    const angle = turn + (still.matches ? 0.4 : Math.sin(time / 2600) * 0.7)
     // Acima do centro, para não ficar atrás do texto de abertura.
     const size = Math.min(width, height) * 0.6
     const points = idle.points.map(([x, y, z]): Vec => [
@@ -156,20 +168,45 @@ export function createRoom(canvas: HTMLCanvasElement) {
     const { points, edges } = figurePoints(time)
     const projected = points.map(project)
     const dense = points.length > 200
-    const color = highlight ? '255, 210, 63' : '150, 226, 255'
-    context.strokeStyle = `rgba(${color}, ${dense ? 0.2 : 0.55})`
-    context.lineWidth = dense ? 0.7 : 2
-    context.beginPath()
-    for (const [a, b] of edges) {
-      context.moveTo(projected[a][0], projected[a][1])
-      context.lineTo(projected[b][0], projected[b][1])
+    const color = highlight ? '232, 184, 109' : '134, 182, 255'
+    let near = Infinity
+    let far = -Infinity
+    for (const [, , z] of points) {
+      near = Math.min(near, z)
+      far = Math.max(far, z)
     }
-    context.stroke()
-    context.fillStyle = `rgba(${color}, ${dense ? 0.5 : 0.9})`
-    const radius = dense ? 0.9 : Math.min(4, height / 130)
-    for (const [x, y, scale] of projected) {
-      context.fillRect(x - radius * scale, y - radius * scale, 2 * radius * scale, 2 * radius * scale)
+    // 0 = ponto mais próximo, 1 = mais distante
+    const depthOf = (z: number) => (z - near) / (far - near || 1)
+    const bands = 4
+    const floor = height * 0.96
+
+    context.lineWidth = dense ? 0.7 : 1.4
+    for (let band = bands - 1; band >= 0; band--) {
+      const inBand = edges.filter(([a, b]) => Math.min(bands - 1, Math.floor(depthOf((points[a][2] + points[b][2]) / 2) * bands)) === band)
+      const alpha = (dense ? 0.42 : 0.85) * (1 - (band / bands) * 0.75)
+      context.strokeStyle = `rgba(${color}, ${alpha})`
+      context.beginPath()
+      for (const [a, b] of inBand) {
+        context.moveTo(projected[a][0], projected[a][1])
+        context.lineTo(projected[b][0], projected[b][1])
+      }
+      context.stroke()
+      // reflexo no piso
+      context.strokeStyle = `rgba(${color}, ${alpha * 0.14})`
+      context.beginPath()
+      for (const [a, b] of inBand) {
+        line([points[a][0], 2 * floor - points[a][1], points[a][2]], [points[b][0], 2 * floor - points[b][1], points[b][2]])
+      }
+      context.stroke()
     }
+
+    const radius = dense ? 0.8 : Math.min(3, height / 160)
+    projected.forEach(([x, y, scale], i) => {
+      context.fillStyle = `rgba(${dense ? color : '226, 238, 255'}, ${1 - depthOf(points[i][2]) * 0.7})`
+      context.beginPath()
+      context.arc(x, y, radius * scale, 0, 2 * Math.PI)
+      context.fill()
+    })
   }
 
   function render(time: number) {

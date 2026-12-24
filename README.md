@@ -44,6 +44,7 @@ python main.py --mode hand
 | Raise eyebrows (hold 0.5s) | Copy (Ctrl+C) |
 | `C` key | Recenter: current nose position becomes screen center |
 | `P` key | Pause / resume |
+| `K` key | Calibrate eyes: keep them open until the beep, then closed until the double beep |
 
 Eye state comes from MediaPipe's blink blendshape scores, with hysteresis so the click threshold doesn't flicker. The cursor freezes while a wink forms, so clicking doesn't nudge the target. Movement uses a One Euro filter (steady at rest, low lag when moving). If left and right winks come out swapped on your camera, set `SWAP_EYES = True` in `src/hand_control/config.py`; sensitivity and timings are there too.
 

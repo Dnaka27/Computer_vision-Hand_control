@@ -89,7 +89,7 @@ def main():
     print("Carregando modelos de detecção...")
     dictation, listener = (None, None) if args.no_voice else start_voice()
     reader, controller, update, annotate = build_mode(mode, dictation.toggle if dictation else None)
-    keys = "ESC sai" + (", C recentraliza, P pausa" if mode == "face" else "") + (", V liga/desliga ditado" if dictation else "")
+    keys = "ESC sai" + (", C recentraliza, P pausa, K calibra os olhos" if mode == "face" else "") + (", V liga/desliga ditado" if dictation else "")
     print(f"Pronto. Janela da câmera aberta — {keys}.")
 
     try:
@@ -122,6 +122,8 @@ def main():
                 controller.recenter()
             elif mode == "face" and key in (ord("p"), ord("P")):
                 controller.toggle_pause()
+            elif mode == "face" and key in (ord("k"), ord("K")):
+                controller.start_calibration()
             elif dictation and key in (ord("v"), ord("V")):
                 dictation.toggle()
     finally:

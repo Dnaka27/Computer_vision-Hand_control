@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Controle um cursor com o rosto ou a mão pela webcam, direto no navegador." />
-    <meta name="theme-color" content="#101a4a" />
+    <meta name="theme-color" content="#111821" />
     <title>Hand Control: cursor por visão computacional</title>
     <link rel="icon" href="data:," />
   </head>
@@ -36,12 +36,14 @@
           <p id="error" role="alert"></p>
         </div>
 
+        <div id="calibration" role="alert" hidden><h2></h2><p></p></div>
+
         <div class="game">
           <p id="log" role="status"></p>
-          <p class="score">Alvos <strong id="score">0</strong></p>
+          <p class="score">Acertos <strong id="score">0</strong></p>
           <div id="target"></div>
-          <div id="piece">Arraste</div>
-          <div id="drop">Solte aqui</div>
+          <div id="piece">Objeto</div>
+          <div id="drop">Destino</div>
           <div id="source">Olá, visão computacional</div>
           <div id="paste" class="hand-only">Cole aqui</div>
           <div id="cursor" aria-hidden="true"></div>
@@ -55,10 +57,16 @@
           <p>A imagem da câmera aparece aqui</p>
         </div>
 
-        <div class="eyes face-only" aria-hidden="true">
-          <span>Olho esquerdo</span><div id="eye-left" class="meter"></div>
-          <span>Olho direito</span><div id="eye-right" class="meter"></div>
-        </div>
+        <p id="stats"></p>
+
+        <section class="eyes face-only">
+          <h2>Sinal dos olhos</h2>
+          <button id="calibrate" type="button" disabled>Calibrar <kbd>K</kbd></button>
+          <p>Esquerdo <span id="eye-left-value">sem sinal</span></p>
+          <canvas id="eye-left" width="300" height="44" aria-hidden="true"></canvas>
+          <p>Direito <span id="eye-right-value">sem sinal</span></p>
+          <canvas id="eye-right" width="300" height="44" aria-hidden="true"></canvas>
+        </section>
 
         <section class="guide">
           <h2>Gestos</h2>
@@ -79,11 +87,11 @@
         </section>
 
         <section class="tasks">
-          <h2>Experimente</h2>
+          <h2>Roteiro de teste</h2>
           <ol>
             <li data-task="click">Clicar no alvo</li>
-            <li data-task="right" class="face-only">Clique direito no alvo laranja</li>
-            <li data-task="drag">Levar a peça até a área</li>
+            <li data-task="right" class="face-only">Clique direito no alvo âmbar</li>
+            <li data-task="drag">Arrastar o objeto até o destino</li>
             <li data-task="copy">Selecionar e copiar o texto</li>
             <li data-task="paste" class="hand-only">Colar o texto</li>
           </ol>

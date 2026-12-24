@@ -49,9 +49,19 @@ FACE_FILTER_BETA = 12.0
 # --- Cliques por piscada (um olho só) ---
 # Pontuação de blendshape (0 = aberto, 1 = fechado). Olhos menores/puxados já leem acima de 0 abertos,
 # então os limiares são relativos à linha de base de cada olho (pontuação com o olho aberto, aprendida sozinha):
-# fecha acima de base + (1 - base) * CLOSED_RATIO, reabre abaixo de base + (1 - base) * OPEN_RATIO.
+# fecha acima de base + (fechado - base) * CLOSED_RATIO, reabre abaixo de base + (fechado - base) * OPEN_RATIO.
+# "fechado" é a pontuação medida na calibração (tecla K). Muitos olhos fechados não chegam perto de 1.
 EYE_CLOSED_RATIO = 0.4
 EYE_OPEN_RATIO = 0.25
+# Pontuação de olho fechado presumida sem calibração.
+EYE_DEFAULT_SHUT = 0.75
+# Menor diferença entre aberto e fechado para a calibração valer.
+EYE_MIN_SPAN = 0.1
+# Calibração: duração de cada fase (abertos, depois fechados) e tempo de reação descartado no início dela.
+CALIBRATION_SECONDS = 3.0
+CALIBRATION_SETTLE_SECONDS = 1.0
+CALIBRATION_MIN_SAMPLES = 10
+CALIBRATION_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "eyes.json"
 # Quanto a linha de base acompanha o olho aberto a cada quadro (0,01 ≈ 3 s a 30 FPS).
 EYE_BASELINE_ADAPT = 0.01
 # Teto da linha de base, para o fechamento continuar alcançável.

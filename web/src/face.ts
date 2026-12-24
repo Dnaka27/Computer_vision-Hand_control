@@ -1,3 +1,4 @@
+import { EyeCalibration, type Calibration, type Phase } from './calibration.ts'
 import * as config from './config.ts'
 import { clamp01, type Gesture, type Pointer } from './pointer.ts'
 import { OneEuroFilter, type Point } from './smoothing.ts'
@@ -42,17 +43,36 @@ class HoldGesture {
 class Eye {
   baseline: number | null = null
   closed = false
+  shut = config.EYE_DEFAULT_SHUT // pontuação do olho fechado
   level = 0 // fechamento relativo à linha de base
+  score = 0
+
+  /** Pontuação a partir da qual o olho conta como fechado. */
+  get threshold() {
+    const baseline = this.baseline ?? 0
+    return baseline + this.span(baseline) * config.EYE_CLOSED_RATIO
+  }
+
+  calibrate(opened: number, shut: number) {
+    this.baseline = Math.min(opened, config.EYE_BASELINE_MAX)
+    this.shut = shut
+    this.closed = false
+  }
+
+  private span(baseline: number) {
+    return Math.max(this.shut - baseline, config.EYE_MIN_SPAN)
+  }
 
   update(score: number) {
     const baseline = this.baseline ?? Math.min(score, config.EYE_BASELINE_MAX)
-    const span = 1 - baseline
+    const span = this.span(baseline)
+    this.score = score
     this.level = clamp01((score - baseline) / span)
     const ratio = this.closed ? config.EYE_OPEN_RATIO : config.EYE_CLOSED_RATIO
     this.closed = score > baseline + span * ratio
     this.baseline = this.closed
       ? baseline
-      : Math.min(baseline + config.EYE_BASELINE_ADAPT * (score - baseline), config.EYE_BASELINE_MAX)
+      : Math.min(baseline + config.EYE_BASELINE_ADAPT * (score - baseline), config.EYE_BASELINE_MAX, this.shut - config.EYE_MIN_SPAN)
     return this.closed
   }
 }
@@ -75,9 +95,43 @@ export class FaceController {
   private browActive = false
   private copyGesture = new HoldGesture(config.GESTURE_HOLD_SECONDS)
   private pointer: Pointer
+  private calibration: EyeCalibration | null = null
+  calibrationPhase: Phase | null = null
+  calibrationResult: Calibration | null = null
 
-  constructor(pointer: Pointer) {
+  constructor(pointer: Pointer, saved: Calibration | null = null) {
     this.pointer = pointer
+    this.applyCalibration(saved)
+  }
+
+  startCalibration() {
+    this.releaseDrag()
+    this.leftStart = this.rightStart = null
+    this.calibration = new EyeCalibration()
+    this.calibrationPhase = 'open'
+  }
+
+  private applyCalibration(eyes: Calibration | null) {
+    eyes?.forEach((values, i) => (i ? this.rightEye : this.leftEye).calibrate(...values))
+  }
+
+  private calibrate(reading: FaceReading | null, now: number) {
+    const scores: [number, number] | null = reading && [reading.blinkLeft, reading.blinkRight]
+    const phase = this.calibration!.update(scores, now)
+    this.calibrationPhase = phase
+    // Mantém o gráfico do sinal ao vivo enquanto mede.
+    if (reading) {
+      this.leftEye.update(reading.blinkLeft)
+      this.rightEye.update(reading.blinkRight)
+    }
+    if (phase !== 'done') {
+      this.status = 'Calibrando'
+      return
+    }
+    this.calibrationResult = this.calibration!.result()
+    this.calibration = null
+    this.applyCalibration(this.calibrationResult)
+    this.status = this.calibrationResult ? 'Olhos calibrados' : 'Calibração falhou'
   }
 
   recenter() {
@@ -91,12 +145,14 @@ export class FaceController {
   }
 
   get eyes() {
-    return [this.leftEye, this.rightEye].map(({ level, closed }) => ({ level, closed }))
+    return [this.leftEye, this.rightEye].map(({ score, threshold, closed }) => ({ score, threshold, closed }))
   }
 
   update(reading: FaceReading | null, now: number) {
     this.gesture = null
     this.progress = 0
+    this.calibrationPhase = null
+    if (this.calibration) return this.calibrate(reading, now)
     if (!reading) {
       if (this.dragging && !this.releaseAfterGrace(now)) return
       this.leftStart = this.rightStart = null

@@ -1,9 +1,11 @@
-import '@fontsource-variable/lexend'
+import '@fontsource-variable/ibm-plex-sans'
+import type { Calibration, Phase } from './calibration.ts'
 import { FaceController } from './face.ts'
 import { HandController, INDEX_FINGER_TIP } from './hand.ts'
 import { createPlayground } from './playground.ts'
 import type { Gesture } from './pointer.ts'
 import { createRoom, type Landmark } from './room.ts'
+import { createSignal } from './signal.ts'
 import { createFaceReader, createHandReader } from './vision.ts'
 import './style.css'
 
@@ -17,7 +19,8 @@ interface Frame {
   progress: number // quanto falta para o gesto disparar (0-1)
   mesh: Landmark[] | null
   eye: [number, number] | null // ponto rastreado, normalizado no quadro
-  eyes?: { level: number; closed: boolean }[]
+  eyes?: { score: number; threshold: number; closed: boolean }[]
+  calibration?: { phase: Phase | null; result: Calibration | null }
 }
 
 /** Um modo em execução: processa o quadro espelhado e desenha o ponto rastreado. */
@@ -25,6 +28,7 @@ interface Session {
   frame(context: CanvasRenderingContext2D, timestampMs: number): Frame
   recenter?(): void
   togglePause?(): void
+  calibrate?(): void
   close(): void
 }
 
@@ -40,7 +44,14 @@ const recenterButton = $<HTMLButtonElement>('#recenter')
 const pauseButton = $<HTMLButtonElement>('#pause')
 const status = $('#status')
 const cursor = $('#cursor')
-const meters = [$('#eye-left'), $('#eye-right')]
+const signals = ['left', 'right'].map((side) => createSignal($<HTMLCanvasElement>(`#eye-${side}`), $(`#eye-${side}-value`)))
+const calibrateButton = $<HTMLButtonElement>('#calibrate')
+const stats = $('#stats')
+const CALIBRATION_KEY = 'hand-control.eyes'
+const PROMPTS = {
+  open: ['Mantenha os olhos abertos', 'Depois do bipe, feche os dois até ouvir dois bipes.'],
+  closed: ['Feche os dois olhos', 'Abra quando ouvir dois bipes.'],
+}
 
 let mode: Mode = 'face'
 let state: State = 'off'
@@ -51,33 +62,80 @@ let lastFrame = -1
 let generation = 0 // invalida um start() que ficou para trás
 let litRow: HTMLElement | null = null
 let litAt = 0
+let audio: AudioContext | null = null
+let phase: Phase | null = null
+let frames = 0
+let busyMs = 0
+let statsAt = 0
+
+function savedCalibration(): Calibration | null {
+  try {
+    return JSON.parse(localStorage.getItem(CALIBRATION_KEY) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+function beep(times: number) {
+  if (!audio) return
+  for (let i = 0; i < times; i++) {
+    const tone = audio.createOscillator()
+    const volume = audio.createGain()
+    volume.gain.value = 0.15
+    tone.frequency.value = 900
+    tone.connect(volume).connect(audio.destination)
+    tone.start(audio.currentTime + i * 0.25)
+    tone.stop(audio.currentTime + i * 0.25 + 0.15)
+  }
+}
+
+function calibrate() {
+  if (state !== 'on' || !session?.calibrate) return
+  audio ??= new AudioContext() // criado a partir de um clique ou tecla, como o navegador exige
+  audio.resume()
+  phase = 'open'
+  session.calibrate()
+}
+
+function showCalibration({ phase: next, result }: NonNullable<Frame['calibration']>) {
+  if (next === phase || next === null) return
+  phase = next
+  beep(next === 'closed' ? 1 : 2)
+  if (next !== 'done') return
+  if (result) localStorage.setItem(CALIBRATION_KEY, JSON.stringify(result))
+  $('#log').textContent = result
+    ? 'Olhos calibrados.'
+    : 'Não consegui distinguir aberto de fechado. Ilumine o rosto, deixe a câmera na altura dos olhos e calibre de novo.'
+}
 
 function setState(next: State, message: string) {
   state = document.body.dataset.state = next
   status.textContent = message
-  recenterButton.disabled = pauseButton.disabled = next !== 'on' || mode !== 'face'
+  recenterButton.disabled = pauseButton.disabled = calibrateButton.disabled = next !== 'on' || mode !== 'face'
 }
 
 function dot(x: number, y: number) {
-  context.fillStyle = '#ffd23f'
+  context.fillStyle = '#86b6ff'
   context.beginPath()
-  context.arc(x, y, 9, 0, 2 * Math.PI)
+  context.arc(x, y, 6, 0, 2 * Math.PI)
   context.fill()
 }
 
 async function createSession(selected: Mode): Promise<Session> {
   if (selected === 'face') {
     const reader = await createFaceReader()
-    const controller = new FaceController(playground)
+    const controller = new FaceController(playground, savedCalibration())
     return {
       frame(ctx, ms) {
         const reading = reader.read(ctx.canvas, ms)
         controller.update(reading, ms / 1000)
         if (reading) dot(reading.nose[0] * ctx.canvas.width, reading.nose[1] * ctx.canvas.height)
         const { status, gesture, progress, eyes } = controller
-        return { status, gesture, progress, eyes, mesh: reader.mesh, eye: reading?.nose ?? null }
+        const calibration = { phase: controller.calibrationPhase, result: controller.calibrationResult }
+        return { status, gesture, progress, eyes, calibration, mesh: reader.mesh, eye: reading?.nose ?? null }
       },
       recenter: () => controller.recenter(),
+      calibrate: () => controller.startCalibration(),
       togglePause() {
         controller.togglePause()
         pauseButton.setAttribute('aria-pressed', String(controller.paused))
@@ -107,8 +165,8 @@ async function createSession(selected: Mode): Promise<Session> {
   }
 }
 
-/** Retorno imediato: linha do guia acesa, anel de progresso no cursor e medidores dos olhos. */
-function showFeedback({ status: text, gesture, progress, eyes }: Frame, now: number) {
+/** Retorno imediato: linha do guia acesa, anel de progresso no cursor, sinal dos olhos e calibração. */
+function showFeedback({ status: text, gesture, progress, eyes, calibration }: Frame, now: number) {
   if (status.textContent !== text) status.textContent = text
   cursor.style.setProperty('--progress', String(progress < 1 ? progress : 0))
   const row = gesture && document.querySelector<HTMLElement>(`.${mode}-only [data-gesture="${gesture}"]`)
@@ -122,10 +180,12 @@ function showFeedback({ status: text, gesture, progress, eyes }: Frame, now: num
     litRow.classList.remove('active')
     litRow = null
   }
-  eyes?.forEach(({ level, closed }, i) => {
-    meters[i].style.setProperty('--level', String(level))
-    meters[i].classList.toggle('closed', closed)
-  })
+  eyes?.forEach(({ score, threshold, closed }, i) => signals[i].push(score, threshold, closed))
+  if (calibration) showCalibration(calibration)
+  const prompt = calibration?.phase && calibration.phase !== 'done' ? PROMPTS[calibration.phase] : null
+  const panel = $('#calibration')
+  panel.hidden = !prompt
+  if (prompt) [$('#calibration h2').textContent, $('#calibration p').textContent] = prompt
 }
 
 function tick() {
@@ -142,6 +202,13 @@ function tick() {
   context.restore()
   const now = performance.now()
   const frame = session.frame(context, now)
+  frames++
+  busyMs += performance.now() - now
+  if (now - statsAt >= 1000) {
+    if (statsAt) stats.textContent = `${Math.round((frames * 1000) / (now - statsAt))} quadros/s, ${Math.round(busyMs / frames)} ms por quadro`
+    frames = busyMs = 0
+    statsAt = now
+  }
   room.track(frame.mesh, frame.eye, frame.gesture !== null && frame.gesture !== 'move')
   showFeedback(frame, now)
 }
@@ -158,7 +225,11 @@ function stop(message = 'Câmera desligada') {
   litRow?.classList.remove('active')
   litRow = null
   cursor.style.setProperty('--progress', '0')
-  meters.forEach((meter) => meter.style.setProperty('--level', '0'))
+  signals.forEach((signal) => signal.clear())
+  $('#calibration').hidden = true
+  stats.textContent = ''
+  statsAt = frames = busyMs = 0
+  phase = null
   pauseButton.setAttribute('aria-pressed', 'false')
   setState('off', message)
 }
@@ -179,6 +250,7 @@ async function start() {
     session = created
     setState('on', 'Câmera ligada')
     playground.reset()
+    if (mode === 'face' && !savedCalibration()) $('#log').textContent = 'Comece calibrando os olhos (tecla K).'
     tick()
   } catch (error) {
     if (current !== generation) return
@@ -195,6 +267,7 @@ $('#start').addEventListener('click', start)
 $('#stop').addEventListener('click', () => stop())
 recenterButton.addEventListener('click', () => session?.recenter?.())
 pauseButton.addEventListener('click', () => session?.togglePause?.())
+calibrateButton.addEventListener('click', calibrate)
 
 document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach((input) =>
   input.addEventListener('change', () => {
@@ -212,5 +285,6 @@ document.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase()
   if (key === 'c') session?.recenter?.()
   if (key === 'p') session?.togglePause?.()
+  if (key === 'k') calibrate()
   if (key === 'escape' && state !== 'off') stop()
 })

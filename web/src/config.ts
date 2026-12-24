@@ -18,6 +18,11 @@ export const FACE_FILTER_BETA = 12
 
 export const EYE_CLOSED_RATIO = 0.4
 export const EYE_OPEN_RATIO = 0.25
+export const EYE_DEFAULT_SHUT = 0.75
+export const EYE_MIN_SPAN = 0.1
+export const CALIBRATION_SECONDS = 3
+export const CALIBRATION_SETTLE_SECONDS = 1
+export const CALIBRATION_MIN_SAMPLES = 10
 export const EYE_BASELINE_ADAPT = 0.01
 export const EYE_BASELINE_MAX = 0.6
 export const WINK_MIN_SECONDS_LEFT = 0.25

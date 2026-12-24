@@ -5,7 +5,7 @@ import winsound
 
 import pyautogui
 
-from . import config
+from . import calibration, config
 from .smoothing import OneEuroFilter
 
 pyautogui.FAILSAFE = False
@@ -39,18 +39,24 @@ class _Eye:
     def __init__(self):
         self.baseline = None
         self.closed = False
+        self.shut = config.EYE_DEFAULT_SHUT  # pontuação do olho fechado
         self.level = 0.0  # fechamento relativo à linha de base: 0 = aberto, 1 = fechado total
+
+    def calibrate(self, opened, shut):
+        self.baseline = min(opened, config.EYE_BASELINE_MAX)
+        self.shut = shut
+        self.closed = False
 
     def update(self, score):
         if self.baseline is None:
             self.baseline = min(score, config.EYE_BASELINE_MAX)
-        span = 1 - self.baseline
+        span = max(self.shut - self.baseline, config.EYE_MIN_SPAN)
         self.level = max(0.0, min(1.0, (score - self.baseline) / span))
         ratio = config.EYE_OPEN_RATIO if self.closed else config.EYE_CLOSED_RATIO
         self.closed = score > self.baseline + span * ratio
         if not self.closed:
             self.baseline += config.EYE_BASELINE_ADAPT * (score - self.baseline)
-            self.baseline = min(self.baseline, config.EYE_BASELINE_MAX)
+            self.baseline = min(self.baseline, config.EYE_BASELINE_MAX, self.shut - config.EYE_MIN_SPAN)
         return self.closed
 
 
@@ -84,6 +90,10 @@ class FaceController:
         self._on_voice_toggle = on_voice_toggle
         self._voice_gesture = _HoldGesture(config.VOICE_TOGGLE_HOLD_SECONDS)
 
+        self._calibration = None
+        self._calibration_phase = None
+        self._apply_calibration(calibration.load())
+
         self.paused = False
         self.status = "IDLE"
 
@@ -97,8 +107,18 @@ class FaceController:
         self._release_drag()
         winsound.Beep(500 if self.paused else 1000, 80)
 
+    def start_calibration(self):
+        """Mede os olhos abertos e fechados; um bipe marca a hora de fechar e dois a de abrir."""
+        self._release_drag()
+        self._left_start = self._right_start = None
+        self._calibration = calibration.EyeCalibration(time.time())
+        self._calibration_phase = "open"
+
     def update(self, reading):
         """Processa a leitura de um quadro (ou None, se nenhum rosto foi detectado)."""
+        if self._calibration:
+            self._calibrate(reading)
+            return
         if reading is None:
             if self._dragging and not self._release_after_grace(time.time()):
                 return
@@ -138,6 +158,31 @@ class FaceController:
         self._handle_right(wink_right, both_closed, now)
         self._handle_expressions(wink_left or wink_right or both_closed or self._dragging, now)
         self._handle_voice_toggle(wink_right and self._jaw_open, now)
+
+    def _apply_calibration(self, eyes):
+        if eyes:
+            for eye, values in zip((self.left_eye, self.right_eye), eyes):
+                eye.calibrate(*values)
+
+    def _calibrate(self, reading):
+        scores = (reading.blink_left, reading.blink_right) if reading else None
+        phase = self._calibration.update(scores, time.time())
+        if phase != self._calibration_phase:
+            self._calibration_phase = phase
+            for _ in range(1 if phase == "closed" else 2):
+                winsound.Beep(900, 150)
+        if phase != "done":
+            self.status = "CALIBRANDO: ABRA OS OLHOS" if phase == "open" else "CALIBRANDO: FECHE OS OLHOS"
+            return
+        eyes = self._calibration.result()
+        self._calibration = None
+        if eyes:
+            self._apply_calibration(eyes)
+            calibration.save(eyes)
+        self.status = "OLHOS CALIBRADOS" if eyes else "CALIBRACAO FALHOU"
+        # o status do HUD muda no quadro seguinte, então o resultado também vai para o terminal
+        print(f"Olhos calibrados (aberto, fechado): {eyes}" if eyes else
+              "Calibração falhou: ilumine o rosto, deixe a câmera na altura dos olhos e aperte K de novo.")
 
     def shutdown(self):
         self._release_drag()
