@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Controle um cursor com o rosto ou a mão pela webcam, direto no navegador." />
+    <meta name="theme-color" content="#111821" />
+    <title>Hand Control: cursor por visão computacional</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body data-mode="face" data-state="off">
+    <header>
+      <h1>Hand Control</h1>
+      <fieldset>
+        <legend class="sr-only">Modo de controle</legend>
+        <label><input type="radio" name="mode" value="face" checked /><span>Rosto</span></label>
+        <label><input type="radio" name="mode" value="hand" /><span>Mão</span></label>
+      </fieldset>
+      <p class="state"><span class="sr-only">Estado: </span><strong id="status" role="status">Câmera desligada</strong></p>
+      <div class="actions">
+        <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
+        <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
+        <button id="stop" type="button">Desligar <kbd>Esc</kbd></button>
+      </div>
+      <a href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
+    </header>
+
+    <main>
+      <section id="stage" aria-label="Área de teste">
+        <canvas id="room" aria-hidden="true"></canvas>
+
+        <div class="intro">
+          <h2><span class="face-only">Mova o cursor com o rosto</span><span class="hand-only">Mova o cursor com a mão</span></h2>
+          <p>O vídeo é processado no seu navegador e não é enviado a nenhum servidor.</p>
+          <button id="start" class="primary" type="button">Ligar câmera</button>
+          <p id="error" role="alert"></p>
+        </div>
+
+        <div id="calibration" role="alert" hidden><h2></h2><p></p></div>
+
+        <div class="game">
+          <p id="log" role="status"></p>
+          <p class="score">Acertos <strong id="score">0</strong></p>
+          <div id="target"></div>
+          <div id="piece">Objeto</div>
+          <div id="drop">Destino</div>
+          <div id="source">Olá, visão computacional</div>
+          <div id="paste" class="hand-only">Cole aqui</div>
+          <div id="cursor" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <aside tabindex="0" aria-label="Câmera e guia de gestos">
+        <div class="camera">
+          <canvas id="preview" width="640" height="480" aria-label="Imagem da câmera espelhada"></canvas>
+          <video id="video" muted playsinline></video>
+          <p>A imagem da câmera aparece aqui</p>
+        </div>
+
+        <p id="stats"></p>
+
+        <section class="eyes face-only">
+          <h2>Sinal dos olhos</h2>
+          <button id="calibrate" type="button" disabled>Calibrar <kbd>K</kbd></button>
+          <p>Esquerdo <span id="eye-left-value">sem sinal</span></p>
+          <canvas id="eye-left" width="300" height="44" aria-hidden="true"></canvas>
+          <p>Direito <span id="eye-right-value">sem sinal</span></p>
+          <canvas id="eye-right" width="300" height="44" aria-hidden="true"></canvas>
+        </section>
+
+        <section class="guide">
+          <h2>Gestos</h2>
+          <ul class="face-only">
+            <li data-gesture="move"><b>Mover o nariz</b><span>Move o cursor</span></li>
+            <li data-gesture="click"><b>Piscar o olho esquerdo</b><span>Clique</span></li>
+            <li data-gesture="drag"><b>Manter o esquerdo fechado</b><span>Arrastar</span></li>
+            <li data-gesture="right"><b>Piscar o olho direito</b><span>Clique direito</span></li>
+            <li data-gesture="copy"><b>Levantar as sobrancelhas</b><span>Copiar</span></li>
+          </ul>
+          <ul class="hand-only">
+            <li data-gesture="move"><b>Mover o indicador</b><span>Move o cursor</span></li>
+            <li data-gesture="click"><b>Recolher o polegar e soltar</b><span>Clique</span></li>
+            <li data-gesture="drag"><b>Manter o polegar recolhido</b><span>Arrastar</span></li>
+            <li data-gesture="copy"><b>Fechar a mão</b><span>Copiar</span></li>
+            <li data-gesture="paste"><b>Abrir a palma</b><span>Colar</span></li>
+          </ul>
+        </section>
+
+        <section class="tasks">
+          <h2>Roteiro de teste</h2>
+          <ol>
+            <li data-task="click">Clicar no alvo</li>
+            <li data-task="right" class="face-only">Clique direito no alvo âmbar</li>
+            <li data-task="drag">Arrastar o objeto até o destino</li>
+            <li data-task="copy">Selecionar e copiar o texto</li>
+            <li data-task="paste" class="hand-only">Colar o texto</li>
+          </ol>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

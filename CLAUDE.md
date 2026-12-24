@@ -1,0 +1,45 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+Windows project (webcam opened with `cv2.CAP_DSHOW`, `winsound` used for feedback). Use the project venv:
+
+```bash
+python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt   # setup (works on Python 3.14)
+.venv/Scripts/python main.py                  # face mode (default)
+.venv/Scripts/python main.py --mode hand      # hand mode
+.venv/Scripts/python main.py --no-voice       # without speech-to-text
+```
+
+There is no test suite and no linter configured. `models/` (MediaPipe `.task` files) is git-ignored and downloaded on first run from `storage.googleapis.com`.
+
+Running `main.py` opens the webcam and takes over the real mouse (`pyautogui`). Do not launch it, or open the camera in any scratch script, unless the user asks. Validate logic by driving the controllers with fake readings and patched `pyautogui` / `winsound` instead. Keep `pyautogui.PAUSE = 0`: the default 0.1 s sleep after every call caps the loop below 10 FPS and makes the cursor lag.
+Som de teste som entendi ele não tem real time 
+## Architecture
+
+`main.py` is a thin loop shared by both modes: read frame, mirror it (`cv2.flip`), `reader.read(frame)`, `controller.update(reading, ...)`, draw HUD. `build_mode()` returns the `(reader, controller, update, annotate)` tuple per mode. Controllers expose `.status` (shown on the HUD) and `.shutdown()` (releases any held mouse button).
+
+Code lives in `src/hand_control/` (added to `sys.path` by `main.py`, not installed as a package). Each mode is a reader plus a controller:
+
+- **Reader** wraps a MediaPipe Tasks landmarker (`hand_reader.py`, `face_reader.py`) and returns a small dataclass or `None`. Models are fetched through `model_files.ensure_model`. Constants (paths, URLs, thresholds, timings) all live in `config.py`.
+- **Controller** (`actions.py` for hands, `face_actions.py` for face) holds state across frames and turns readings into `pyautogui` calls. Gestures are time-based state machines (hold N seconds, fire once, re-arm only after the gesture releases). Hand mode derives finger states from landmark geometry in `gesture_classifier.py`.
+
+Face mode details that span files:
+- The frame is mirrored before the face model sees it, so `FaceReader` swaps blendshapes: the model's `eyeBlinkRight` is the user's left eye. `config.SWAP_EYES` flips this back if clicks come out inverted.
+- Cursor = nose tip (landmark 1, `landmarks.NOSE_TIP`) mapped through a small window around a recenterable neutral point, then smoothed with `OneEuroFilter` (`smoothing.py`). Hand mode uses `ExponentialSmoother` instead.
+- Eye state uses blendshape scores with hysteresis relative to a per-eye open-eye baseline learned at runtime (`_Eye`, `EYE_CLOSED_RATIO` / `EYE_OPEN_RATIO`), because narrower eyes score well above 0 when open. A wink fires on release after `WINK_MIN_SECONDS_LEFT` / `_RIGHT` (0.25 s / 0.35 s, tuned by the user; spontaneous blinks last ~50-145 ms), held past `WINK_DRAG_SECONDS` it becomes a drag. A drag (both modes) ends only after its own gesture stays released for `DRAG_RELEASE_SECONDS`, so single-frame glitches do not drop it. When both eyes cross the threshold (the other eye often squints along), it is still a wink if one eye's relative closure (`_Eye.level`) exceeds the other's by `WINK_ASYMMETRY`; otherwise it is a natural blink and cancels a pending wink. Right eye closed + jaw open held `VOICE_TOGGLE_HOLD_SECONDS` toggles dictation (callback passed into `FaceController`) and cancels that wink's right click. The cursor freezes while a wink or expression forms so clicks do not move the target.
+- Eye calibration (`calibration.py`, key `K`): samples each eye open then closed (beeps mark the change) and replaces the assumed closed score (`EYE_DEFAULT_SHUT`), so thresholds span the user's real range. Saved to `models/eyes.json`; the web demo keeps it in `localStorage`.
+- Keys in the camera window: `C` recenters, `P` pauses, `V` toggles dictation (only while that window has focus), `ESC` exits.
+
+Voice (both modes, `voice.py`): `VoiceListener` reads the mic with `sounddevice` on a background thread; `SpeechSegmenter` (energy VAD with adaptive noise floor) cuts phrases at a pause, and each phrase is transcribed with faster-whisper (`WHISPER_MODEL`, CPU int8, downloaded from Hugging Face into `models/whisper` on first run; ~1.5 s per phrase with `small`). It is not word-by-word streaming. While dictation is off only phrases up to `VOICE_COMMAND_MAX_SECONDS` are transcribed, to hear the start command without burning CPU. `DictationController` gets final phrases: spoken commands (sets in `config.VOICE_*_COMMANDS`, whole phrase must match, punctuation and case ignored since Whisper adds them) start/stop dictation, press Enter or erase the last phrase; otherwise text is typed only while dictating. Typing goes through `text_input.type_text` (Win32 `SendInput` with `KEYEVENTF_UNICODE`) because `pyautogui.write` drops accented characters. Do not open the microphone in scratch scripts either: test with a wav synthesized by Windows SAPI (`Microsoft Maria Desktop`, pt-BR) fed to `SpeechSegmenter` / `VoiceListener.transcribe`.
+
+## Web demo (`web/`)
+
+Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. The controllers' `gesture` / `progress` fields (UI feedback) and the 3D room (`room.ts`, hand-rolled perspective on 2D canvas) exist only in the web demo. `@mediapipe/tasks-vision` is pinned to 0.10.35 because 1.x sends usage metrics to Google. New external origins must be added to the CSP in `web/vercel.json`.
+
+## Conventions
+
+- UI strings, status labels and comments are in Portuguese; keep that.
+- Blendshape reliability: the Blendshape V2 model card publishes no per-blendshape accuracy. Stick to the core ones already used (`eyeBlink*`, `jawOpen`, `brow*`). Avoid `tongueOut`, `cheekPuff`, `jawLeft/Right/Forward`, `mouthDimple*`, which are reported to stay near zero.

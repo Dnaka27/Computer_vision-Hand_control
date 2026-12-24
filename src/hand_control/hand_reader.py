@@ -1,6 +1,5 @@
 """Leitura de mãos via MediaPipe Tasks (HandLandmarker)."""
 
-import urllib.request
 from dataclasses import dataclass
 
 import mediapipe as mp
@@ -9,6 +8,7 @@ from mediapipe.tasks.python import vision
 from mediapipe.tasks.python.core.base_options import BaseOptions
 
 from . import config
+from .model_files import ensure_model
 
 
 @dataclass
@@ -18,18 +18,10 @@ class HandReading:
     confidence: float
 
 
-def _ensure_model() -> str:
-    path = config.HAND_LANDMARKER_MODEL_PATH
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(config.HAND_LANDMARKER_MODEL_URL, path)
-    return str(path)
-
-
 class HandReader:
     def __init__(self):
         options = vision.HandLandmarkerOptions(
-            base_options=BaseOptions(model_asset_path=_ensure_model()),
+            base_options=BaseOptions(model_asset_path=ensure_model(config.HAND_LANDMARKER_MODEL_PATH, config.HAND_LANDMARKER_MODEL_URL)),
             num_hands=config.MAX_NUM_HANDS,
             min_hand_detection_confidence=config.MIN_DETECTION_CONFIDENCE,
         )
