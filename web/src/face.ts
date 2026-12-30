@@ -77,6 +77,35 @@ class Eye {
   }
 }
 
+/** Clique por permanência: cursor parado por DWELL_SECONDS; só rearma depois de sair do lugar. */
+class Dwell {
+  private anchor: Point | null = null
+  private since = 0
+  private armed = true
+
+  reset() {
+    this.anchor = null
+  }
+
+  /** Impede novo clique até o cursor sair daqui. */
+  disarm() {
+    this.armed = false
+  }
+
+  update(position: Point, now: number): { fired: boolean; progress: number } {
+    if (!this.anchor || Math.hypot(position[0] - this.anchor[0], position[1] - this.anchor[1]) > config.DWELL_RADIUS) {
+      this.armed = this.anchor !== null || this.armed
+      this.anchor = position
+      this.since = now
+    }
+    if (!this.armed) return { fired: false, progress: 0 }
+    const progress = clamp01((now - this.since) / config.DWELL_SECONDS)
+    if (progress < 1) return { fired: false, progress }
+    this.armed = false
+    return { fired: true, progress }
+  }
+}
+
 /** Nariz = cursor. Olho esq. = clique (segurar = arrastar). Olho dir. = clique direito. Sobrancelhas = copiar. */
 export class FaceController {
   status = 'Aguardando'
@@ -84,7 +113,15 @@ export class FaceController {
   gesture: Gesture | null = null
   progress = 0
   private filter = new OneEuroFilter(config.FACE_FILTER_MIN_CUTOFF, config.FACE_FILTER_BETA)
+  /** Clique por permanência ligado. */
+  dwell = false
   private center: Point = [0.5, 0.5]
+  private centered = false
+  private samples: { nose: Point; time: number }[] = []
+  private waitingSince: number | null = null
+  private lostSince: number | null = null
+  private cursor: Point = [0.5, 0.5]
+  private dwellClick = new Dwell()
   private lastNose: Point = [0.5, 0.5]
   private leftEye = new Eye()
   private rightEye = new Eye()
@@ -136,6 +173,8 @@ export class FaceController {
 
   recenter() {
     this.center = this.lastNose
+    this.centered = true
+    this.samples = []
     this.filter.reset()
   }
 
@@ -158,10 +197,16 @@ export class FaceController {
       this.leftStart = this.rightStart = null
       this.leftEye.closed = this.rightEye.closed = false
       this.browActive = false
+      this.dwellClick.reset()
+      this.samples = []
+      this.waitingSince = null
+      this.lostSince ??= now
+      if (now - this.lostSince >= config.FACE_CENTER_LOST_SECONDS) this.centered = false
       this.status = 'Sem rosto'
       return
     }
 
+    this.lostSince = null
     this.lastNose = reading.nose
     const leftClosed = this.leftEye.update(reading.blinkLeft)
     const rightClosed = this.rightEye.update(reading.blinkRight)
@@ -182,22 +227,60 @@ export class FaceController {
     if (!forming && !this.browActive) this.gesture = 'move'
 
     // O cursor congela enquanto uma piscada ou expressão se forma, para não deslocar o alvo.
-    if (this.dragging || !(forming || this.browActive)) this.moveCursor(reading.nose, now)
+    const still = !(forming || this.browActive)
+    if (!this.centered && still) this.findCenter(reading.nose, now)
+    if (!this.centered) this.status = 'Centralizando'
+    else if (this.dragging || still) this.moveCursor(reading.nose, now)
 
     this.handleLeft(winkLeft, leftClosed, bothClosed, now)
     this.handleRight(winkRight, rightClosed, bothClosed, now)
     this.handleCopy(forming || this.dragging, now)
+    this.handleDwell(still && this.centered && !this.dragging, now)
   }
 
   shutdown() {
     this.releaseDrag()
   }
 
+  /** Centraliza no primeiro trecho estável; se a pessoa não parar, usa a média depois de um tempo. */
+  private findCenter(nose: Point, now: number) {
+    this.waitingSince ??= now
+    this.samples.push({ nose, time: now })
+    const stable = (point: Point) => Math.hypot(point[0] - nose[0], point[1] - nose[1]) <= config.FACE_CENTER_SPREAD
+    let first = this.samples.length - 1
+    while (first > 0 && stable(this.samples[first - 1].nose)) first--
+    const recent = this.samples.slice(first)
+    const settled = now - recent[0].time >= config.FACE_CENTER_SETTLE_SECONDS
+    if (!settled && now - this.waitingSince < config.FACE_CENTER_MAX_WAIT_SECONDS) return
+    const mean = (axis: 0 | 1) => recent.reduce((sum, sample) => sum + sample.nose[axis], 0) / recent.length
+    this.center = [mean(0), mean(1)]
+    this.centered = true
+    this.samples = []
+    this.waitingSince = null
+    this.filter.reset()
+    this.dwellClick.disarm() // não clica sozinho no centro
+  }
+
+  private handleDwell(active: boolean, now: number) {
+    if (!this.dwell || !active) return this.dwellClick.reset()
+    const { fired, progress } = this.dwellClick.update(this.cursor, now)
+    if (fired) {
+      this.pointer.click()
+      this.status = 'Clique'
+      this.gesture = 'click'
+    } else if (progress > 0.15) {
+      this.status = 'Parado para clicar'
+      this.gesture = 'click'
+      this.progress = progress
+    }
+  }
+
   private moveCursor(nose: Point, now: number) {
     const x = clamp01((nose[0] - this.center[0]) / config.FACE_WINDOW_WIDTH + 0.5)
     const y = clamp01((nose[1] - this.center[1]) / config.FACE_WINDOW_HEIGHT + 0.5)
     const [fx, fy] = this.filter.update(x, y, now)
-    this.pointer.move(clamp01(fx), clamp01(fy))
+    this.cursor = [clamp01(fx), clamp01(fy)]
+    this.pointer.move(...this.cursor)
   }
 
   private handleLeft(winking: boolean, closed: boolean, bothClosed: boolean, now: number) {
@@ -226,6 +309,7 @@ export class FaceController {
     }
     if (this.leftStart !== null && !closed && now - this.leftStart >= config.WINK_MIN_SECONDS_LEFT) {
       this.pointer.click()
+      this.dwellClick.disarm()
       this.status = 'Clique'
       this.gesture = 'click'
     }

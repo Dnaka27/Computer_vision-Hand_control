@@ -3,15 +3,24 @@ import { clamp01, type Gesture, type Pointer } from './pointer.ts'
 import { ExponentialSmoother, type Point } from './smoothing.ts'
 
 const WRIST = 0
+const INDEX_BASE = 5
+const MIDDLE_BASE = 9
+const THUMB_TIP = 4
 export const INDEX_FINGER_TIP = 8
-// [junta, ponta] de polegar, indicador, médio, anelar e mindinho
-const FINGER_JOINTS = [[5, 4], [6, 8], [10, 12], [14, 16], [18, 20]] as const
+// [junta, ponta] de indicador, médio, anelar e mindinho
+const FINGER_JOINTS = [[6, 8], [10, 12], [14, 16], [18, 20]] as const
 
-/** 5 booleanos (polegar a mindinho): true = esticado. */
+const distance = (landmarks: Point[], a: number, b: number) =>
+  Math.hypot(landmarks[a][0] - landmarks[b][0], landmarks[a][1] - landmarks[b][1])
+
+/** 4 booleanos (indicador a mindinho): true = esticado. */
 export function fingerStates(landmarks: Point[]) {
-  const [wx, wy] = landmarks[WRIST]
-  const distance = (i: number) => Math.hypot(landmarks[i][0] - wx, landmarks[i][1] - wy)
-  return FINGER_JOINTS.map(([joint, tip]) => distance(tip) > distance(joint))
+  return FINGER_JOINTS.map(([joint, tip]) => distance(landmarks, WRIST, tip) > distance(landmarks, WRIST, joint))
+}
+
+/** Abertura do polegar em relação ao tamanho da palma. */
+export function thumbSpread(landmarks: Point[]) {
+  return distance(landmarks, THUMB_TIP, INDEX_BASE) / (distance(landmarks, WRIST, MIDDLE_BASE) || 1)
 }
 
 /** Punho ou palma: dispara uma vez depois de sustentado; só rearma ao sair da pose. */
@@ -19,13 +28,15 @@ class Pose {
   private start: number | null = null
   private armed = true
   private action: () => void
+  private holdSeconds: number
 
-  constructor(action: () => void) {
+  constructor(holdSeconds: number, action: () => void) {
+    this.holdSeconds = holdSeconds
     this.action = action
   }
 
   progress(now: number) {
-    return this.start === null ? 0 : clamp01((now - this.start) / config.COPY_PASTE_HOLD_SECONDS)
+    return this.start === null ? 0 : clamp01((now - this.start) / this.holdSeconds)
   }
 
   update(active: boolean, now: number) {
@@ -34,11 +45,12 @@ class Pose {
       this.armed = true
     } else if (this.start === null) {
       this.start = now
-    } else if (this.armed && now - this.start > config.COPY_PASTE_HOLD_SECONDS) {
+    } else if (this.armed && now - this.start >= this.holdSeconds) {
       this.action()
       this.armed = false
+      return true
     }
-    return active
+    return false
   }
 }
 
@@ -46,7 +58,10 @@ export class HandController {
   status = 'Aguardando'
   gesture: Gesture | null = null
   progress = 0
+  /** true depois de ver o polegar aberto com o indicador esticado: só então recolher vale como clique. */
+  ready = false
   private smoother = new ExponentialSmoother(config.CURSOR_SMOOTHING_ALPHA)
+  private readyStart: number | null = null
   private pinchStart: number | null = null
   private dragging = false
   private releaseStart: number | null = null
@@ -56,8 +71,8 @@ export class HandController {
 
   constructor(pointer: Pointer) {
     this.pointer = pointer
-    this.fist = new Pose(() => pointer.copy())
-    this.palm = new Pose(() => pointer.paste())
+    this.fist = new Pose(config.COPY_HOLD_SECONDS, () => pointer.copy())
+    this.palm = new Pose(config.PASTE_HOLD_SECONDS, () => pointer.paste())
   }
 
   /** Landmarks em pixels do quadro espelhado, ou null se nenhuma mão foi detectada. */
@@ -67,36 +82,64 @@ export class HandController {
     if (!landmarks) {
       if (this.dragging && !this.releaseAfterGrace(now)) return
       this.release()
+      this.disarm()
+      this.fist.update(false, now)
+      this.palm.update(false, now)
       this.status = 'Sem mão'
       return
     }
-    const states = fingerStates(landmarks)
+    const fingers = fingerStates(landmarks)
+    const spread = thumbSpread(landmarks)
+    const thumbOpen = spread > config.THUMB_OPEN_RATIO
     if (this.dragging) {
       // Arrastando, só o polegar solta; punho e palma não são avaliados.
       this.move(landmarks, width, height)
-      if (!states[0]) this.releaseStart = null
-      this.status = states[0] && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
+      if (!thumbOpen) this.releaseStart = null
+      this.status = thumbOpen && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
       this.gesture = 'drag'
       this.progress = 1
       return
     }
-    const copying = this.fist.update(!states.some(Boolean), now)
-    const pasting = this.palm.update(states.every(Boolean), now)
-    if (copying || pasting) {
+
+    const fist = !fingers.some(Boolean) && !thumbOpen
+    const palm = fingers.every(Boolean) && thumbOpen
+    const copied = this.fist.update(fist, now)
+    const pasted = this.palm.update(palm, now)
+    if (fist || palm) {
       this.release()
-      this.status = copying ? 'Copiar' : 'Colar'
-      this.gesture = copying ? 'copy' : 'paste'
-      this.progress = (copying ? this.fist : this.palm).progress(now)
+      this.disarm() // sair da pose não pode virar clique
+      if (palm) this.move(landmarks, width, height)
+      this.status = fist ? (copied ? 'Copiar' : 'Punho fechado') : pasted ? 'Colar' : 'Palma aberta'
+      this.gesture = fist ? 'copy' : 'paste'
+      this.progress = (fist ? this.fist : this.palm).progress(now)
       return
     }
 
+    const indexUp = fingers[0]
+    if (!this.ready) {
+      if (indexUp && thumbOpen) {
+        this.readyStart ??= now
+        this.ready = now - this.readyStart >= config.THUMB_ARM_SECONDS
+      } else {
+        this.readyStart = null
+      }
+    }
+
+    // Histerese: entre os dois limiares o polegar continua no estado anterior.
+    const pinching = this.pinchStart !== null
+    const closed = this.ready && (pinching ? !thumbOpen : indexUp && spread < config.THUMB_CLOSED_RATIO)
     // O cursor congela com o polegar recolhido, para clicar ou agarrar onde se mirou.
-    if (states[0] && this.pinchStart === null) this.move(landmarks, width, height)
-    this.handleThumb(!states[0], now)
+    if (!closed && !pinching) this.move(landmarks, width, height)
+    this.handleThumb(closed, now)
   }
 
   shutdown() {
     this.release()
+  }
+
+  private disarm() {
+    this.ready = false
+    this.readyStart = null
   }
 
   private handleThumb(closed: boolean, now: number) {
@@ -125,7 +168,10 @@ export class HandController {
 
   private move(landmarks: Point[], width: number, height: number) {
     const [x, y] = landmarks[INDEX_FINGER_TIP]
-    const [sx, sy] = this.smoother.update(x / width, y / height)
+    const [sx, sy] = this.smoother.update(
+      (x / width - config.HAND_AREA_LEFT) / (config.HAND_AREA_RIGHT - config.HAND_AREA_LEFT),
+      (y / height - config.HAND_AREA_TOP) / (config.HAND_AREA_BOTTOM - config.HAND_AREA_TOP),
+    )
     this.pointer.move(clamp01(sx), clamp01(sy))
   }
 
