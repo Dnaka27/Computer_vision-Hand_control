@@ -88,7 +88,14 @@ def main():
 
     print("Carregando modelos de detecção...")
     dictation, listener = (None, None) if args.no_voice else start_voice()
-    reader, controller, update, annotate = build_mode(mode, dictation.toggle if dictation else None)
+    try:
+        reader, controller, update, annotate = build_mode(mode, dictation.toggle if dictation else None)
+    except RuntimeError as e:  # download do modelo falhou
+        print(f"Erro: {e}")
+        if listener:
+            listener.close()
+        cap.release()
+        return
     keys = "ESC sai" + (", C recentraliza, P pausa, K calibra os olhos" if mode == "face" else "") + (", V liga/desliga ditado" if dictation else "")
     print(f"Pronto. Janela da câmera aberta — {keys}.")
 
