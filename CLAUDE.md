@@ -38,7 +38,7 @@ Voice (both modes, `voice.py`): `VoiceListener` reads the mic with `sounddevice`
 
 ## Web demo (`web/`)
 
-Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. Web only: the controllers' `gesture` / `progress` fields (UI feedback), dwell click (`DWELL_*`), the 3D room (`room.ts`, hand-rolled perspective on 2D canvas) and these:
+Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. One gesture differs on purpose: right eye closed + jaw open pastes on the web (`FACE_PASTE_HOLD_SECONDS`, `JAW_*`; re-arms only when the eye opens or the mouth closes, and that wink never right-clicks), while on desktop it toggles dictation. A cancelled or failed calibration restores the previous eye baselines. Web only: that paste, the controllers' `gesture` / `progress` fields (UI feedback), dwell click (`DWELL_*`), the 3D room (`room.ts`, hand-rolled perspective on 2D canvas) and these:
 
 - `main.ts`: camera lifecycle. `start()` runs only from `off`; `generation` discards anything that arrives after a `stop()`, and a late camera stream must have its tracks stopped.
 - `load.ts`: downloads engine and model with progress and a stall timeout; `vision.ts` receives the model bytes. Sizes there are only for the progress bar, update them with the package.

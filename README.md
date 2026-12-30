@@ -20,6 +20,8 @@ Control your mouse cursor with your hand or with your head and eyes, captured th
 Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScript), driving a virtual cursor inside a test area. Video never leaves the device. The interface is in Portuguese.
 
 - Guided tutorial, one gesture at a time, including eye calibration
+- Face mode pastes with the right eye closed and the mouth open (held 0.6s). The desktop app uses that gesture for voice typing instead
+- Eye calibration stays one click away (also the `K` key); a cancelled or failed run keeps the previous values
 - Dwell click for people who cannot wink one eye
 - 30 second challenge with a result card to download or share
 - Presentation mode: full screen camera with the tracked points, for screen recording
