@@ -1,6 +1,7 @@
 /** Tutorial no palco: um gesto por vez, avançando só quando a pessoa acerta. */
 import { DEMOS, type Demo } from './demos.ts'
 import type { PlayEvent, Playground, Scene } from './playground.ts'
+import { read, write } from './storage.ts'
 
 type Mode = 'face' | 'hand'
 
@@ -73,6 +74,7 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
     advance = 0
     hoverSince = null
     const step = list[index]
+    if (!step) write(key(mode), 'done') // chegou ao fim: não volta sozinho, por qualquer saída
     playground.show(step?.scene ?? 'none')
     card.classList.remove('success')
     $('#tutorial-demo').innerHTML = DEMOS[step?.demo ?? 'done'] // desenhos fixos, sem dados de fora
@@ -108,7 +110,7 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
   }
 
   function finish(challenge: boolean) {
-    localStorage.setItem(key(mode), 'done')
+    write(key(mode), 'done')
     close()
     playground.show('free')
     finished(challenge)
@@ -129,7 +131,7 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
     get active() {
       return active
     },
-    seen: (which: Mode) => localStorage.getItem(key(which)) === 'done',
+    seen: (which: Mode) => read(key(which)) === 'done',
     start(which: Mode) {
       mode = which
       list = steps(which, dwell())

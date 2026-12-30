@@ -30,6 +30,10 @@ HAND_AREA_BOTTOM = 0.68
 THUMB_OPEN_RATIO = 0.6
 THUMB_CLOSED_RATIO = 0.45
 THUMB_ARM_SECONDS = 0.15
+# Recolhida mais curta que isso é falha de um quadro, não clique.
+PINCH_MIN_SECONDS = 0.06
+# Fechar o punho logo depois de o arraste começar cancela o arraste: era um punho feito devagar.
+FIST_CANCEL_SECONDS = 0.6
 # Recolhido e solto rápido = clique. Segurar recolhido além do tempo abaixo = drag.
 DRAG_HOLD_SECONDS = 0.35
 
@@ -72,6 +76,8 @@ EYE_CLOSED_RATIO = 0.4
 EYE_OPEN_RATIO = 0.25
 # Pontuação de olho fechado presumida sem calibração.
 EYE_DEFAULT_SHUT = 0.75
+# Dois olhos "fechados" por tanto tempo é a referência que ficou errada (olhar para baixo): ela é reaprendida.
+EYE_STUCK_SECONDS = 3.0
 # Menor diferença entre aberto e fechado para a calibração valer.
 EYE_MIN_SPAN = 0.1
 # Calibração: duração de cada fase (abertos, depois fechados) e tempo de reação descartado no início dela.

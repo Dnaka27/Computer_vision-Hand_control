@@ -74,7 +74,9 @@ export function createChallenge({ playground, mode, closed }: Options) {
   const hud = $('#challenge-hud')
   const count = $('#countdown')
   const panel = $('#result')
-  const card = $<HTMLCanvasElement>('#result-card')
+  // Desenhado fora da tela e mostrado como imagem, que dá para salvar segurando o dedo.
+  const card = document.createElement('canvas')
+  const preview = $<HTMLImageElement>('#result-card')
   const share = $<HTMLButtonElement>('#share')
 
   let result: Result = { hits: 0, misses: 0, mode: 'face' }
@@ -106,7 +108,9 @@ export function createChallenge({ playground, mode, closed }: Options) {
     await document.fonts.load(`600 40px ${FONT}`).catch(() => [])
     if (!active) return // fechado enquanto a fonte carregava
     drawCard(card, result)
-    card.setAttribute('aria-label', `Resultado: ${result.hits} alvos, ${accuracy(result)}% de precisão, ${perTarget(result)} por alvo`)
+    preview.src = card.toDataURL('image/png')
+    preview.alt = `Resultado: ${result.hits} alvos, ${accuracy(result)}% de precisão, ${perTarget(result)} por alvo`
+    $('#save-hint').hidden = !matchMedia('(pointer: coarse)').matches
     share.hidden = !navigator.canShare?.({ files: [new File([], 'a.png', { type: 'image/png' })] })
     panel.hidden = false
     $<HTMLButtonElement>('#again').focus({ preventScroll: true })
@@ -175,6 +179,7 @@ export function createChallenge({ playground, mode, closed }: Options) {
     },
     start,
     stop,
+    close,
     event(event: PlayEvent) {
       if (!running) return
       if (event === 'hit') result.hits++

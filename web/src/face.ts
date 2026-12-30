@@ -46,6 +46,7 @@ class Eye {
   shut = config.EYE_DEFAULT_SHUT // pontuação do olho fechado
   level = 0 // fechamento relativo à linha de base
   score = 0
+  private previous: number | null = null // referência anterior a um reaprendizado
 
   /** Pontuação a partir da qual o olho conta como fechado. */
   get threshold() {
@@ -53,7 +54,15 @@ class Eye {
     return baseline + this.span(baseline) * config.EYE_CLOSED_RATIO
   }
 
+  /** A leitura atual passa a ser a de olho aberto, até o olho voltar à faixa de antes. */
+  relearn() {
+    this.previous ??= this.baseline
+    this.baseline = Math.min(this.score, config.EYE_BASELINE_MAX, this.shut - config.EYE_MIN_SPAN)
+    this.closed = false
+  }
+
   calibrate(opened: number, shut: number) {
+    this.previous = null
     this.baseline = Math.min(opened, config.EYE_BASELINE_MAX)
     this.shut = shut
     this.closed = false
@@ -64,6 +73,10 @@ class Eye {
   }
 
   update(score: number) {
+    if (this.previous !== null && score <= this.previous + config.EYE_MIN_SPAN) {
+      this.baseline = this.previous
+      this.previous = null
+    }
     const baseline = this.baseline ?? Math.min(score, config.EYE_BASELINE_MAX)
     const span = this.span(baseline)
     this.score = score
@@ -120,6 +133,7 @@ export class FaceController {
   private samples: { nose: Point; time: number }[] = []
   private waitingSince: number | null = null
   private lostSince: number | null = null
+  private shutSince: number | null = null
   private cursor: Point = [0.5, 0.5]
   private dwellClick = new Dwell()
   private lastNose: Point = [0.5, 0.5]
@@ -146,6 +160,11 @@ export class FaceController {
     this.leftStart = this.rightStart = null
     this.calibration = new EyeCalibration()
     this.calibrationPhase = 'open'
+  }
+
+  cancelCalibration() {
+    this.calibration = null
+    this.calibrationPhase = null
   }
 
   private applyCalibration(eyes: Calibration | null) {
@@ -180,6 +199,7 @@ export class FaceController {
 
   togglePause() {
     this.paused = !this.paused
+    this.leftStart = this.rightStart = null // uma piscada interrompida não clica ao voltar
     this.releaseDrag()
   }
 
@@ -201,6 +221,7 @@ export class FaceController {
       this.samples = []
       this.waitingSince = null
       this.lostSince ??= now
+      this.shutSince = null
       if (now - this.lostSince >= config.FACE_CENTER_LOST_SECONDS) this.centered = false
       this.status = 'Sem rosto'
       return
@@ -219,6 +240,13 @@ export class FaceController {
     const bothClosed = leftClosed && rightClosed && !(winkLeft || winkRight)
     const forming = winkLeft || winkRight || bothClosed
 
+    this.shutSince = bothClosed && !this.dragging ? (this.shutSince ?? now) : null
+    if (this.shutSince !== null && now - this.shutSince >= config.EYE_STUCK_SECONDS) {
+      this.leftEye.relearn()
+      this.rightEye.relearn()
+      this.shutSince = null
+    }
+
     if (this.paused) {
       this.status = 'Pausado'
       return
@@ -228,7 +256,11 @@ export class FaceController {
 
     // O cursor congela enquanto uma piscada ou expressão se forma, para não deslocar o alvo.
     const still = !(forming || this.browActive)
-    if (!this.centered && still) this.findCenter(reading.nose, now)
+    if (!this.centered) {
+      this.waitingSince ??= now
+      // Passada a espera máxima, centraliza mesmo com os olhos lidos como fechados.
+      if (still || now - this.waitingSince >= config.FACE_CENTER_MAX_WAIT_SECONDS) this.findCenter(reading.nose, now)
+    }
     if (!this.centered) this.status = 'Centralizando'
     else if (this.dragging || still) this.moveCursor(reading.nose, now)
 
@@ -244,14 +276,13 @@ export class FaceController {
 
   /** Centraliza no primeiro trecho estável; se a pessoa não parar, usa a média depois de um tempo. */
   private findCenter(nose: Point, now: number) {
-    this.waitingSince ??= now
     this.samples.push({ nose, time: now })
     const stable = (point: Point) => Math.hypot(point[0] - nose[0], point[1] - nose[1]) <= config.FACE_CENTER_SPREAD
     let first = this.samples.length - 1
     while (first > 0 && stable(this.samples[first - 1].nose)) first--
     const recent = this.samples.slice(first)
     const settled = now - recent[0].time >= config.FACE_CENTER_SETTLE_SECONDS
-    if (!settled && now - this.waitingSince < config.FACE_CENTER_MAX_WAIT_SECONDS) return
+    if (!settled && now - this.waitingSince! < config.FACE_CENTER_MAX_WAIT_SECONDS) return
     const mean = (axis: 0 | 1) => recent.reduce((sum, sample) => sum + sample.nose[axis], 0) / recent.length
     this.center = [mean(0), mean(1)]
     this.centered = true

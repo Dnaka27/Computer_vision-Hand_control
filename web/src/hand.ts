@@ -65,6 +65,7 @@ export class HandController {
   private pinchStart: number | null = null
   private dragging = false
   private releaseStart: number | null = null
+  private dragStart = 0
   private fist: Pose
   private palm: Pose
   private pointer: Pointer
@@ -91,6 +92,8 @@ export class HandController {
     const fingers = fingerStates(landmarks)
     const spread = thumbSpread(landmarks)
     const thumbOpen = spread > config.THUMB_OPEN_RATIO
+    const fist = !fingers.some(Boolean) && !thumbOpen
+    if (this.dragging && fist && now - this.dragStart < config.FIST_CANCEL_SECONDS) this.release()
     if (this.dragging) {
       // Arrastando, só o polegar solta; punho e palma não são avaliados.
       this.move(landmarks, width, height)
@@ -101,7 +104,6 @@ export class HandController {
       return
     }
 
-    const fist = !fingers.some(Boolean) && !thumbOpen
     const palm = fingers.every(Boolean) && thumbOpen
     const copied = this.fist.update(fist, now)
     const pasted = this.palm.update(palm, now)
@@ -148,6 +150,7 @@ export class HandController {
       if (now - this.pinchStart > config.DRAG_HOLD_SECONDS) {
         this.pointer.down()
         this.dragging = true
+        this.dragStart = now
         this.releaseStart = null
       }
       this.status = this.dragging ? 'Arrastando' : 'Polegar recolhido'
@@ -155,7 +158,7 @@ export class HandController {
       this.progress = clamp01((now - this.pinchStart) / config.DRAG_HOLD_SECONDS)
       return
     }
-    if (this.pinchStart !== null) {
+    if (this.pinchStart !== null && now - this.pinchStart >= config.PINCH_MIN_SECONDS) {
       this.pointer.click()
       this.status = 'Clique'
       this.gesture = 'click'

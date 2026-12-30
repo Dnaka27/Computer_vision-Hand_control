@@ -15,6 +15,10 @@ export const PASTE_HOLD_SECONDS = 1.0
 export const THUMB_OPEN_RATIO = 0.6
 export const THUMB_CLOSED_RATIO = 0.45
 export const THUMB_ARM_SECONDS = 0.15
+// Recolhida mais curta que isso é falha de um quadro, não clique.
+export const PINCH_MIN_SECONDS = 0.06
+// Fechar o punho logo depois de o arraste começar cancela o arraste: era um punho feito devagar.
+export const FIST_CANCEL_SECONDS = 0.6
 // Parte central do quadro que cobre a tela inteira, para alcançar as bordas sem a mão sair da imagem.
 export const HAND_AREA_LEFT = 0.18
 export const HAND_AREA_RIGHT = 0.82
@@ -35,6 +39,8 @@ export const FACE_CENTER_LOST_SECONDS = 2
 export const EYE_CLOSED_RATIO = 0.4
 export const EYE_OPEN_RATIO = 0.25
 export const EYE_DEFAULT_SHUT = 0.75
+// Dois olhos "fechados" por tanto tempo é a referência que ficou errada (olhar para baixo): ela é reaprendida.
+export const EYE_STUCK_SECONDS = 3
 export const EYE_MIN_SPAN = 0.1
 export const CALIBRATION_SECONDS = 3
 export const CALIBRATION_SETTLE_SECONDS = 1

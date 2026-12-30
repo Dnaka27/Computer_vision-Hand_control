@@ -12,6 +12,7 @@ import type { Gesture } from './pointer.ts'
 import { cameraProblem, describe, inAppBrowser, type Problem } from './problems.ts'
 import { createRoom, type Landmark } from './room.ts'
 import { createSignal } from './signal.ts'
+import { read, write } from './storage.ts'
 import { createTutorial } from './tutorial.ts'
 import { createFaceReader, createHandReader } from './vision.ts'
 import './style.css'
@@ -37,6 +38,7 @@ interface Session {
   setDwell?(enabled: boolean): void
   togglePause?(): void
   calibrate?(): void
+  cancelCalibration?(): void
   close(): void
 }
 
@@ -111,7 +113,15 @@ let presenting = false
 function startChallenge() {
   if (state !== 'on') return
   tutorial.close()
+  cancelCalibration()
   challenge.start()
+}
+
+function cancelCalibration() {
+  session?.cancelCalibration?.()
+  phase = null
+  $('#calibration').hidden = true
+  $('#stage').classList.remove('calibrating')
 }
 
 /** Tela limpa com a câmera e os pontos rastreados, para gravar. */
@@ -121,6 +131,7 @@ function present(next: boolean) {
   document.body.dataset.view = next ? 'present' : ''
   tutorial.close()
   challenge.stop()
+  cancelCalibration()
   playground.show(next ? 'none' : 'free')
   if (next) $<HTMLButtonElement>('#exit-present').focus()
 }
@@ -132,7 +143,7 @@ function toggleMore(open: boolean) {
 
 function savedCalibration(): Calibration | null {
   try {
-    return JSON.parse(localStorage.getItem(CALIBRATION_KEY) ?? 'null')
+    return JSON.parse(read(CALIBRATION_KEY) ?? 'null')
   } catch {
     return null
   }
@@ -152,7 +163,7 @@ function beep(times: number) {
 }
 
 function calibrate() {
-  if (state !== 'on' || !session?.calibrate) return
+  if (state !== 'on' || !session?.calibrate || presenting || challenge.active) return
   audio ??= new AudioContext() // criado a partir de um clique ou tecla, como o navegador exige
   audio.resume()
   phase = 'open'
@@ -175,11 +186,11 @@ function showCountdown(now: number) {
 
 function applyDwell(enabled: boolean) {
   $<HTMLInputElement>('#dwell').checked = enabled
-  localStorage.setItem(DWELL_KEY, enabled ? '1' : '')
+  write(DWELL_KEY, enabled ? '1' : '')
   session?.setDwell?.(enabled)
   playground.setRightTargets(mode === 'face' && !enabled)
 }
-const dwellEnabled = () => !!localStorage.getItem(DWELL_KEY)
+const dwellEnabled = () => !!read(DWELL_KEY)
 
 function updateSettingsSummary() {
   $('#settings-summary').textContent = mode === 'hand' ? '' : savedCalibration() ? 'olhos calibrados' : 'olhos sem calibrar'
@@ -196,7 +207,7 @@ function showCalibration({ phase: next, result }: NonNullable<Frame['calibration
   void $('#flash').offsetWidth
   $('#flash').classList.add('go')
   tutorial.calibrated(!!result)
-  if (result) localStorage.setItem(CALIBRATION_KEY, JSON.stringify(result))
+  if (result) write(CALIBRATION_KEY, JSON.stringify(result))
   updateSettingsSummary()
   $('#log').textContent = result
     ? 'Olhos calibrados.'
@@ -234,6 +245,7 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
       recenter: () => controller.recenter(),
       setDwell: (enabled) => (controller.dwell = enabled),
       calibrate: () => controller.startCalibration(),
+      cancelCalibration: () => controller.cancelCalibration(),
       togglePause() {
         controller.togglePause()
         pauseButton.setAttribute('aria-pressed', String(controller.paused))
@@ -468,6 +480,7 @@ updateSettingsSummary()
 $('#start').addEventListener('click', start)
 $('#redo-tutorial').addEventListener('click', () => {
   challenge.stop()
+  cancelCalibration()
   tutorial.start(mode)
 })
 $('#challenge').addEventListener('click', startChallenge)
@@ -507,6 +520,7 @@ document.addEventListener('keydown', (event) => {
   if (key === 'k') calibrate()
   if (key === 'escape' && state !== 'off') {
     if (presenting) present(false)
+    else if (challenge.active) challenge.close() // Esc fecha o resultado antes de desligar a câmera
     else stop()
   }
 })

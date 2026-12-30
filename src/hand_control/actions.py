@@ -24,6 +24,7 @@ class ActionController:
         self._pinch_active = False
         self._pinch_start_time = None
         self._dragging = False
+        self._drag_start = 0.0
         self._release_start = None
 
         self._fist_start_time = None
@@ -51,6 +52,10 @@ class ActionController:
         thumb_open = spread > config.THUMB_OPEN_RATIO
         index_tip_px = landmarks_xy[INDEX_FINGER_TIP]
 
+        fist = not any(fingers) and not thumb_open
+        if self._dragging and fist and time.time() - self._drag_start < config.FIST_CANCEL_SECONDS:
+            self._release_transient_state()
+
         if self._dragging:
             # Arrastando, só o polegar solta; punho e palma não são avaliados.
             self._move_cursor(index_tip_px, frame_width, frame_height)
@@ -60,7 +65,6 @@ class ActionController:
             self.status = "SOLTOU" if released else "ARRASTANDO"
             return
 
-        fist = not any(fingers) and not thumb_open
         palm = all(fingers) and thumb_open
         copied = self._handle_hold_gesture(
             fist,
@@ -138,13 +142,14 @@ class ActionController:
             elif time.time() - self._pinch_start_time > config.DRAG_HOLD_SECONDS:
                 pyautogui.mouseDown()
                 self._dragging = True
+                self._drag_start = time.time()
                 self._release_start = None
                 self.status = "ARRASTANDO"
             else:
                 self.status = "POLEGAR RECOLHIDO"
             return
 
-        if self._pinch_active:
+        if self._pinch_active and time.time() - self._pinch_start_time >= config.PINCH_MIN_SECONDS:
             pyautogui.click()
             self.status = "CLIQUE"
         else:
