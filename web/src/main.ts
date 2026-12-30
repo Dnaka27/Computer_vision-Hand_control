@@ -1,10 +1,12 @@
 import '@fontsource-variable/ibm-plex-sans'
 import type { Calibration, Phase } from './calibration.ts'
+import { createChallenge } from './challenge.ts'
 import * as config from './config.ts'
 import { DEMOS } from './demos.ts'
 import { FaceController } from './face.ts'
 import { HandController, INDEX_FINGER_TIP } from './hand.ts'
 import { loadAssets } from './load.ts'
+import { drawLandmarks } from './overlay.ts'
 import { createPlayground } from './playground.ts'
 import type { Gesture } from './pointer.ts'
 import { cameraProblem, describe, inAppBrowser, type Problem } from './problems.ts'
@@ -97,9 +99,36 @@ const tutorial = createTutorial({
   dwell: () => dwellEnabled(),
   setDwell: (enabled) => applyDwell(enabled),
   calibrate: () => calibrate(),
-  finished: () => {},
+  finished: (wantsChallenge) => wantsChallenge && startChallenge(),
 })
-playground.on((event) => tutorial.event(event))
+const challenge = createChallenge({ playground, mode: () => mode, closed: () => {} })
+playground.on((event) => {
+  tutorial.event(event)
+  challenge.event(event)
+})
+let presenting = false
+
+function startChallenge() {
+  if (state !== 'on') return
+  tutorial.close()
+  challenge.start()
+}
+
+/** Tela limpa com a câmera e os pontos rastreados, para gravar. */
+function present(next: boolean) {
+  if (next === presenting || (next && state !== 'on')) return
+  presenting = next
+  document.body.dataset.view = next ? 'present' : ''
+  tutorial.close()
+  challenge.stop()
+  playground.show(next ? 'none' : 'free')
+  if (next) $<HTMLButtonElement>('#exit-present').focus()
+}
+
+function toggleMore(open: boolean) {
+  $('#more').setAttribute('aria-expanded', String(open))
+  $('#more-actions').classList.toggle('open', open)
+}
 
 function savedCalibration(): Calibration | null {
   try {
@@ -178,7 +207,7 @@ function setState(next: State, message: string) {
   state = document.body.dataset.state = next
   status.textContent = message
   recenterButton.disabled = pauseButton.disabled = calibrateButton.disabled = next !== 'on' || mode !== 'face'
-  $<HTMLButtonElement>('#redo-tutorial').disabled = next !== 'on'
+  for (const id of ['#redo-tutorial', '#challenge', '#present']) $<HTMLButtonElement>(id).disabled = next !== 'on'
 }
 
 function dot(x: number, y: number) {
@@ -288,6 +317,10 @@ function tick() {
   }
   room.track(frame.mesh, frame.eye, frame.gesture !== null && frame.gesture !== 'move', canvas.width / canvas.height)
   showFeedback(frame, now)
+  if (presenting) {
+    if (frame.mesh) drawLandmarks(context, frame.mesh, mode, frame.gesture !== null && frame.gesture !== 'move')
+    $('#caption').textContent = frame.status
+  }
   tutorial.frame(now)
   showAway(frame.eye === null, now)
 }
@@ -302,7 +335,10 @@ function showAway(missing: boolean, now: number) {
 
 function stop(message = 'Câmera desligada') {
   generation++
+  present(false)
   tutorial.close()
+  challenge.stop()
+  toggleMore(false)
   $('#stage').classList.remove('calibrating')
   loading?.abort()
   loading = null
@@ -333,6 +369,9 @@ function clearProblem() {
   $('#error').textContent = ''
   $('#copy-link').hidden = true
   $('#start').textContent = 'Ligar câmera'
+  $('.intro').classList.remove('problem')
+  $('#inapp').hidden = !app
+  $('#copy-link').hidden = !app
 }
 
 /** Desliga tudo e explica o que houve. */
@@ -341,6 +380,8 @@ function fail(problem: Problem) {
   stop(label)
   $('#error').textContent = message
   $('#copy-link').hidden = !(app && (problem === 'denied' || problem === 'unsupported'))
+  $('#inapp').hidden = true // o erro já explica o que fazer
+  $('.intro').classList.add('problem') // abre espaço: sai a apresentação, fica o que fazer
   $('#start').textContent = 'Tentar de novo'
 }
 
@@ -421,17 +462,23 @@ async function copyLink() {
 }
 
 $('#copy-link').addEventListener('click', copyLink)
-if (app) {
-  $('#inapp p').textContent = `Você está no navegador ${app}. Se a câmera não ligar, abra esta página no Chrome ou Safari.`
-  $('#inapp').hidden = false
-  $('#copy-link').hidden = false
-}
+if (app) $('#inapp p').textContent = `Você está no navegador ${app}. Se a câmera não ligar, abra esta página no Chrome ou Safari.`
+clearProblem()
 updateSettingsSummary()
 $('#start').addEventListener('click', start)
-$('#redo-tutorial').addEventListener('click', () => tutorial.start(mode))
+$('#redo-tutorial').addEventListener('click', () => {
+  challenge.stop()
+  tutorial.start(mode)
+})
+$('#challenge').addEventListener('click', startChallenge)
+$('#present').addEventListener('click', () => present(true))
+$('#exit-present').addEventListener('click', () => present(false))
+$('#more').addEventListener('click', () => toggleMore($('#more').getAttribute('aria-expanded') !== 'true'))
+$('#more-actions').addEventListener('click', () => toggleMore(false))
 $<HTMLInputElement>('#dwell').addEventListener('change', (event) => {
   applyDwell((event.target as HTMLInputElement).checked)
   if (tutorial.active) tutorial.start(mode)
+  else if (challenge.active) challenge.start()
 })
 $<HTMLInputElement>('#dwell').checked = dwellEnabled()
 $('#stop').addEventListener('click', () => stop())
@@ -458,5 +505,8 @@ document.addEventListener('keydown', (event) => {
   if (key === 'c') session?.recenter?.()
   if (key === 'p') session?.togglePause?.()
   if (key === 'k') calibrate()
-  if (key === 'escape' && state !== 'off') stop()
+  if (key === 'escape' && state !== 'off') {
+    if (presenting) present(false)
+    else stop()
+  }
 })

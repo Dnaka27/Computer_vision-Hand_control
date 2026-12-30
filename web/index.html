@@ -28,10 +28,15 @@
       </fieldset>
       <p class="state"><span class="sr-only">Estado: </span><strong id="status" role="status">Câmera desligada</strong></p>
       <div class="actions">
-        <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
-        <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
-        <button id="redo-tutorial" type="button" disabled>Tutorial</button>
+        <button id="challenge" class="highlight" type="button" disabled>Desafio 30 s</button>
         <button id="stop" type="button">Desligar <kbd>Esc</kbd></button>
+        <button id="more" type="button" aria-expanded="false" aria-controls="more-actions">Mais</button>
+        <div id="more-actions" class="secondary">
+          <button id="present" type="button" disabled>Apresentar</button>
+          <button id="redo-tutorial" type="button" disabled>Tutorial</button>
+          <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
+          <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
+        </div>
       </div>
       <a class="repo" href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
       <nav class="links" aria-label="Contato">
@@ -47,7 +52,7 @@
 
         <div class="intro">
           <h2><span class="face-only">Mova o cursor com o rosto</span><span class="hand-only">Mova o cursor com a mão</span></h2>
-          <p><span class="face-only">Um cursor de demonstração que você move com a cabeça e clica piscando.</span><span class="hand-only">Um cursor de demonstração que você move com o indicador e clica com o polegar.</span> Não mexe no seu mouse.</p>
+          <p class="lead"><span class="face-only">Um cursor de demonstração que você move com a cabeça e clica piscando.</span><span class="hand-only">Um cursor de demonstração que você move com o indicador e clica com o polegar.</span> Não mexe no seu mouse.</p>
           <p class="privacy">O vídeo é processado no seu aparelho e não é enviado a nenhum servidor.</p>
           <div id="inapp" class="notice" hidden><p></p></div>
           <p id="error" role="alert"></p>
@@ -80,6 +85,13 @@
         </div>
         <p id="away" role="status" hidden></p>
 
+        <div id="challenge-hud" hidden>
+          <strong id="challenge-time"></strong>
+          <span>Alvos <b id="challenge-hits">0</b></span>
+          <span>Precisão <b id="challenge-accuracy">0%</b></span>
+          <button id="challenge-quit" type="button">Sair</button>
+        </div>
+        <p id="countdown" role="status" hidden></p>
         <div id="tutorial" role="region" aria-label="Tutorial" hidden>
           <div id="tutorial-demo" class="demo" aria-hidden="true"></div>
           <div class="tutorial-copy">
@@ -148,6 +160,19 @@
         </details>
       </aside>
     </main>
+    <div id="result" role="dialog" aria-label="Resultado do desafio" hidden>
+      <canvas id="result-card" role="img"></canvas>
+      <div>
+        <button id="share" class="primary" type="button">Compartilhar</button>
+        <button id="download" type="button">Baixar imagem</button>
+        <button id="again" type="button">Jogar de novo</button>
+        <button id="result-close" type="button">Fechar</button>
+      </div>
+    </div>
+    <div id="presentation">
+      <p id="caption" role="status"></p>
+      <button id="exit-present" type="button">Sair da apresentação <kbd>Esc</kbd></button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
