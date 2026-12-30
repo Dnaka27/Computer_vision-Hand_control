@@ -1,5 +1,7 @@
 import '@fontsource-variable/ibm-plex-sans'
 import type { Calibration, Phase } from './calibration.ts'
+import * as config from './config.ts'
+import { DEMOS } from './demos.ts'
 import { FaceController } from './face.ts'
 import { HandController, INDEX_FINGER_TIP } from './hand.ts'
 import { loadAssets } from './load.ts'
@@ -8,6 +10,7 @@ import type { Gesture } from './pointer.ts'
 import { cameraProblem, describe, inAppBrowser, type Problem } from './problems.ts'
 import { createRoom, type Landmark } from './room.ts'
 import { createSignal } from './signal.ts'
+import { createTutorial } from './tutorial.ts'
 import { createFaceReader, createHandReader } from './vision.ts'
 import './style.css'
 
@@ -29,6 +32,7 @@ interface Frame {
 interface Session {
   frame(context: CanvasRenderingContext2D, timestampMs: number): Frame
   recenter?(): void
+  setDwell?(enabled: boolean): void
   togglePause?(): void
   calibrate?(): void
   close(): void
@@ -55,9 +59,10 @@ const signals = ['left', 'right'].map((side) => createSignal($<HTMLCanvasElement
 const calibrateButton = $<HTMLButtonElement>('#calibrate')
 const stats = $('#stats')
 const CALIBRATION_KEY = 'hand-control.eyes'
+const DWELL_KEY = 'hand-control.dwell'
 const PROMPTS = {
-  open: ['Mantenha os olhos abertos', 'Depois do bipe, feche os dois até ouvir dois bipes.'],
-  closed: ['Feche os dois olhos', 'Abra quando ouvir dois bipes.'],
+  open: ['Mantenha os olhos abertos', 'Quando este aviso mudar, feche os dois.'],
+  closed: ['Feche os dois olhos', 'Abra quando a tela piscar, vibrar ou tocar dois bipes.'],
 }
 
 let mode: Mode = 'face'
@@ -76,6 +81,7 @@ let busyMs = 0
 let statsAt = 0
 let loading: AbortController | null = null
 let missingSince: number | null = null
+let phaseStartedAt = 0
 
 const AWAY_AFTER_MS = 700
 const INIT_TIMEOUT_MS = 30_000
@@ -85,6 +91,15 @@ const AWAY = {
 }
 const app = inAppBrowser()
 const touch = matchMedia('(pointer: coarse)')
+
+const tutorial = createTutorial({
+  playground,
+  dwell: () => dwellEnabled(),
+  setDwell: (enabled) => applyDwell(enabled),
+  calibrate: () => calibrate(),
+  finished: () => {},
+})
+playground.on((event) => tutorial.event(event))
 
 function savedCalibration(): Calibration | null {
   try {
@@ -99,7 +114,7 @@ function beep(times: number) {
   for (let i = 0; i < times; i++) {
     const tone = audio.createOscillator()
     const volume = audio.createGain()
-    volume.gain.value = 0.15
+    volume.gain.value = 0.4
     tone.frequency.value = 900
     tone.connect(volume).connect(audio.destination)
     tone.start(audio.currentTime + i * 0.25)
@@ -112,8 +127,30 @@ function calibrate() {
   audio ??= new AudioContext() // criado a partir de um clique ou tecla, como o navegador exige
   audio.resume()
   phase = 'open'
+  announce('open')
   session.calibrate()
 }
+
+/** Instrução grande da calibração, com desenho e contagem regressiva. */
+function announce(next: 'open' | 'closed') {
+  phaseStartedAt = performance.now()
+  $('#calibration-demo').innerHTML = DEMOS[next === 'open' ? 'calibrate' : 'closed']
+  ;[$('#calibration h2').textContent, $('#calibration p').textContent] = PROMPTS[next]
+}
+
+function showCountdown(now: number) {
+  const left = Math.max(0, config.CALIBRATION_SECONDS - (now - phaseStartedAt) / 1000)
+  $<HTMLProgressElement>('#calibration-time').value = left / config.CALIBRATION_SECONDS
+  $('#calibration-count').textContent = `${Math.ceil(left)} s`
+}
+
+function applyDwell(enabled: boolean) {
+  $<HTMLInputElement>('#dwell').checked = enabled
+  localStorage.setItem(DWELL_KEY, enabled ? '1' : '')
+  session?.setDwell?.(enabled)
+  playground.setRightTargets(mode === 'face' && !enabled)
+}
+const dwellEnabled = () => !!localStorage.getItem(DWELL_KEY)
 
 function updateSettingsSummary() {
   $('#settings-summary').textContent = mode === 'hand' ? '' : savedCalibration() ? 'olhos calibrados' : 'olhos sem calibrar'
@@ -123,7 +160,13 @@ function showCalibration({ phase: next, result }: NonNullable<Frame['calibration
   if (next === phase || next === null) return
   phase = next
   beep(next === 'closed' ? 1 : 2)
-  if (next !== 'done') return
+  if (next !== 'done') return announce(next)
+  // De olhos fechados a pessoa não lê a tela: o fim também vibra e clareia tudo.
+  navigator.vibrate?.([200, 100, 200])
+  $('#flash').classList.remove('go')
+  void $('#flash').offsetWidth
+  $('#flash').classList.add('go')
+  tutorial.calibrated(!!result)
   if (result) localStorage.setItem(CALIBRATION_KEY, JSON.stringify(result))
   updateSettingsSummary()
   $('#log').textContent = result
@@ -135,6 +178,7 @@ function setState(next: State, message: string) {
   state = document.body.dataset.state = next
   status.textContent = message
   recenterButton.disabled = pauseButton.disabled = calibrateButton.disabled = next !== 'on' || mode !== 'face'
+  $<HTMLButtonElement>('#redo-tutorial').disabled = next !== 'on'
 }
 
 function dot(x: number, y: number) {
@@ -148,6 +192,7 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
   if (selected === 'face') {
     const reader = await createFaceReader(model)
     const controller = new FaceController(playground, savedCalibration())
+    controller.dwell = dwellEnabled()
     return {
       frame(ctx, ms) {
         const reading = reader.read(ctx.canvas, ms)
@@ -158,6 +203,7 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
         return { status, gesture, progress, eyes, calibration, mesh: reader.mesh, eye: reading?.nose ?? null }
       },
       recenter: () => controller.recenter(),
+      setDwell: (enabled) => (controller.dwell = enabled),
       calibrate: () => controller.startCalibration(),
       togglePause() {
         controller.togglePause()
@@ -205,10 +251,10 @@ function showFeedback({ status: text, gesture, progress, eyes, calibration }: Fr
   }
   eyes?.forEach(({ score, threshold, closed }, i) => signals[i].push(score, threshold, closed))
   if (calibration) showCalibration(calibration)
-  const prompt = calibration?.phase && calibration.phase !== 'done' ? PROMPTS[calibration.phase] : null
-  const panel = $('#calibration')
-  panel.hidden = !prompt
-  if (prompt) [$('#calibration h2').textContent, $('#calibration p').textContent] = prompt
+  const calibrating = !!calibration?.phase && calibration.phase !== 'done'
+  $('#calibration').hidden = !calibrating
+  $('#stage').classList.toggle('calibrating', calibrating)
+  if (calibrating) showCountdown(now)
 }
 
 function tick() {
@@ -242,6 +288,7 @@ function tick() {
   }
   room.track(frame.mesh, frame.eye, frame.gesture !== null && frame.gesture !== 'move', canvas.width / canvas.height)
   showFeedback(frame, now)
+  tutorial.frame(now)
   showAway(frame.eye === null, now)
 }
 
@@ -255,6 +302,8 @@ function showAway(missing: boolean, now: number) {
 
 function stop(message = 'Câmera desligada') {
   generation++
+  tutorial.close()
+  $('#stage').classList.remove('calibrating')
   loading?.abort()
   loading = null
   cancelAnimationFrame(loop)
@@ -351,6 +400,8 @@ async function start() {
     $('#loading').hidden = true
     setState('on', 'Câmera ligada')
     playground.reset()
+    playground.setRightTargets(mode === 'face' && !dwellEnabled())
+    if (!tutorial.seen(mode)) tutorial.start(mode)
     tick()
   } catch (error) {
     if (current !== generation) return
@@ -377,6 +428,12 @@ if (app) {
 }
 updateSettingsSummary()
 $('#start').addEventListener('click', start)
+$('#redo-tutorial').addEventListener('click', () => tutorial.start(mode))
+$<HTMLInputElement>('#dwell').addEventListener('change', (event) => {
+  applyDwell((event.target as HTMLInputElement).checked)
+  if (tutorial.active) tutorial.start(mode)
+})
+$<HTMLInputElement>('#dwell').checked = dwellEnabled()
 $('#stop').addEventListener('click', () => stop())
 recenterButton.addEventListener('click', () => session?.recenter?.())
 pauseButton.addEventListener('click', () => session?.togglePause?.())

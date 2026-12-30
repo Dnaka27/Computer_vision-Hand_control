@@ -30,6 +30,7 @@
       <div class="actions">
         <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
         <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
+        <button id="redo-tutorial" type="button" disabled>Tutorial</button>
         <button id="stop" type="button">Desligar <kbd>Esc</kbd></button>
       </div>
       <a class="repo" href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
@@ -58,7 +59,14 @@
           </div>
         </div>
 
-        <div id="calibration" role="alert" hidden><h2></h2><p></p></div>
+        <div id="calibration" role="alert" hidden>
+          <div id="calibration-demo" class="demo" aria-hidden="true"></div>
+          <h2></h2>
+          <p></p>
+          <progress id="calibration-time" max="1" aria-label="Tempo desta etapa"></progress>
+          <strong id="calibration-count"></strong>
+        </div>
+        <div id="flash" aria-hidden="true"></div>
 
         <div class="game">
           <p id="log" role="status"></p>
@@ -71,6 +79,22 @@
           <div id="cursor" aria-hidden="true"></div>
         </div>
         <p id="away" role="status" hidden></p>
+
+        <div id="tutorial" role="region" aria-label="Tutorial" hidden>
+          <div id="tutorial-demo" class="demo" aria-hidden="true"></div>
+          <div class="tutorial-copy">
+            <p id="tutorial-count"></p>
+            <h2 id="tutorial-title"></h2>
+            <p id="tutorial-text"></p>
+            <p id="tutorial-feedback" role="status"></p>
+          </div>
+          <div class="tutorial-actions">
+            <button id="tutorial-primary" class="primary" type="button"></button>
+            <button id="tutorial-alt" type="button"></button>
+            <button id="tutorial-next" type="button">Pular gesto</button>
+            <button id="tutorial-skip" type="button">Pular tutorial</button>
+          </div>
+        </div>
       </section>
 
       <aside tabindex="0" aria-label="Câmera e guia de gestos">
@@ -85,6 +109,7 @@
           <div class="eyes face-only">
             <h2>Sinal dos olhos</h2>
             <button id="calibrate" type="button" disabled>Calibrar <kbd>K</kbd></button>
+            <label class="toggle"><input id="dwell" type="checkbox" /> Clique por permanência</label>
             <p>Esquerdo <span id="eye-left-value">sem sinal</span></p>
             <canvas id="eye-left" width="300" height="44" aria-hidden="true"></canvas>
             <p>Direito <span id="eye-right-value">sem sinal</span></p>

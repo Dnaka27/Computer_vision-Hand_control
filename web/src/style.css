@@ -35,7 +35,7 @@ fieldset { display: flex; margin: 0; padding: 0; border: 1px solid var(--line); 
 fieldset span { display: block; padding: 5px 18px; font-size: 0.85rem; cursor: pointer; }
 fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 fieldset input:checked + span { background: var(--raised); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
-fieldset input:focus-visible + span, button:focus-visible, a:focus-visible, summary:focus-visible, aside:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+fieldset input:focus-visible + span, .toggle input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, aside:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .state { font-size: 0.85rem; }
 .state strong { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
@@ -83,7 +83,63 @@ body[data-state='loading'] #start { display: none; }
 .game > .score { top: 12px; right: 14px; display: flex; gap: 10px; align-items: baseline; color: var(--muted); }
 .score strong { color: var(--text); font-size: 1.4rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-#calibration { position: absolute; inset: auto 0 10% 0; margin: auto; width: min(92%, 440px); padding: 16px 20px; text-align: center; background: #18212df2; border: 1px solid var(--accent); border-radius: 8px; z-index: 3; }
+#calibration { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; justify-items: center; gap: 6px; width: min(92%, 440px); max-height: 96%; overflow: auto; padding: 16px 20px; text-align: center; background: #18212df2; border: 1px solid var(--accent); border-radius: 8px; z-index: 5; }
+#calibration .demo { width: clamp(72px, 24cqmin, 128px); }
+#calibration .eye { animation: none; } /* a pose parada é a instrução desta etapa */
+#calibration progress { width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--line); }
+#calibration progress::-webkit-progress-bar { background: var(--line); }
+#calibration progress::-webkit-progress-value { background: var(--accent); }
+.calibrating #tutorial, .calibrating #away { display: none; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
+#flash.go { animation: flash 0.9s ease-out; }
+@keyframes flash { 30% { opacity: 0.85; } }
+
+/* tutorial: cartão no alto do palco, os elementos do passo ficam embaixo */
+#tutorial { position: absolute; left: 50%; top: 10px; translate: -50%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; width: min(96%, 520px); max-height: 56%; overflow-y: auto; padding: 10px 12px; background: #18212df2; border: 1px solid var(--line); border-radius: 8px; z-index: 3; cursor: default; }
+#tutorial.success { border-color: var(--ok); }
+#tutorial .demo { width: clamp(56px, 17cqmin, 104px); }
+.tutorial-copy h2 { font-size: 1rem; font-weight: 600; }
+.tutorial-copy p { font-size: 0.8rem; color: var(--muted); }
+#tutorial-count { font-size: 0.7rem; }
+.tutorial-copy #tutorial-feedback { color: var(--amber); }
+.tutorial-copy #tutorial-feedback:empty { display: none; }
+.success .tutorial-copy #tutorial-feedback { color: var(--ok); font-weight: 600; }
+.tutorial-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.tutorial-actions button { font-size: 0.75rem; }
+.tutorial-actions .primary { margin-right: auto; padding: 6px 14px; }
+body:not([data-state='on']) #tutorial { display: none; }
+#stage:has(#tutorial:not([hidden])) .game > :is(#log, .score) { display: none; }
+
+/* cada cena mostra só o que o momento pede */
+.game:is([data-scene='move'], [data-scene='click'], [data-scene='right'], [data-scene='challenge']) > :is(#piece, #drop, #source, #paste),
+.game[data-scene='drag'] > :is(#target, #source, #paste),
+.game[data-scene='copy'] > :is(#target, #piece, #drop, #paste),
+.game[data-scene='paste'] > :is(#target, #piece, #drop),
+.game[data-scene='none'] > :is(#target, #piece, #drop, #source, #paste) { display: none !important; }
+.game[data-scene='drag'] > :is(#piece, #drop) { top: 62%; }
+
+/* desenhos dos gestos */
+.demo svg { display: block; width: 100%; fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.demo .head { stroke: var(--muted); }
+.demo .eye { fill: var(--accent); stroke: none; transform-box: fill-box; transform-origin: center; }
+.demo .eye.shut { transform: scaleY(0.18); animation: shut 2.4s ease-in-out infinite; }
+.demo .eye.long { animation-duration: 4s; }
+.demo .raise { transform: translateY(-6px); animation: raise 2.4s ease-in-out infinite; }
+.demo .sway { animation: sway 2.4s ease-in-out infinite; }
+.demo .hand { stroke-width: 5; }
+.demo .from { opacity: 0.22; animation: before 2.4s steps(1) infinite; }
+.demo .to { animation: after 2.4s steps(1) infinite; }
+.demo .hint { stroke: var(--amber); }
+.demo .ring { stroke-dasharray: 57; animation: fill 2.4s linear infinite; }
+.demo .check { stroke: var(--ok); stroke-width: 5; }
+@keyframes shut { 0%, 30% { transform: scaleY(1); } 45%, 85% { transform: scaleY(0.18); } }
+@keyframes raise { 0%, 30% { transform: none; } 45%, 85% { transform: translateY(-6px); } }
+@keyframes sway { 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } }
+@keyframes before { 0% { opacity: 1; } 45% { opacity: 0.12; } }
+@keyframes after { 0% { opacity: 0; } 45% { opacity: 1; } }
+@keyframes fill { from { stroke-dashoffset: 57; } }
+
+.toggle { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 0.78rem; cursor: pointer; }
 #calibration h2 { font-size: 1.25rem; font-weight: 500; }
 #calibration p { margin-top: 4px; font-size: 0.85rem; color: var(--muted); }
 
@@ -166,7 +222,9 @@ body[data-mode='hand'] .face-only { display: none !important; }
   .guide ul { display: grid; grid-template-columns: 1fr 1fr; }
   .guide li { flex-direction: column; gap: 0; padding: 5px 8px; font-size: 0.7rem; }
   .guide span { text-align: left; }
-  #calibration { bottom: 4%; }
+  #tutorial { top: 6px; padding: 8px; gap: 4px 8px; }
+  .tutorial-copy h2 { font-size: 0.9rem; }
+  .tutorial-copy p { font-size: 0.74rem; }
 }
 
 /* telas baixas (celular deitado) */
@@ -181,6 +239,7 @@ body[data-mode='hand'] .face-only { display: none !important; }
   .guide li { padding: 3px 8px; }
   #away { bottom: 6%; }
   .intro { bottom: 4%; gap: 6px; }
+  #tutorial { max-height: 72%; }
 }
 
 /* área de teste em pé: usa a altura em vez de concentrar tudo no meio */
@@ -194,6 +253,8 @@ body[data-mode='hand'] .face-only { display: none !important; }
   button, fieldset span { min-height: 40px; }
   fieldset span { line-height: 30px; }
   .links a { width: 40px; height: 40px; }
+  .toggle { min-height: 40px; }
+  .tutorial-actions button { min-height: 36px; }
   summary { padding: 8px 0; }
 }
 
