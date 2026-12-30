@@ -56,6 +56,14 @@ class Eye {
     return baseline + this.span(baseline) * config.EYE_CLOSED_RATIO
   }
 
+  /** Guarda a referência atual e devolve como voltar a ela, para uma calibração que não terminar. */
+  snapshot() {
+    const { baseline, previous } = this
+    return () => {
+      Object.assign(this, { baseline, previous, closed: false })
+    }
+  }
+
   /** A leitura atual passa a ser a de olho aberto, até o olho voltar à faixa de antes. */
   relearn() {
     this.previous ??= this.baseline
@@ -150,6 +158,7 @@ export class FaceController {
   private jawOpen = false
   private pasteGesture = new HoldGesture(config.FACE_PASTE_HOLD_SECONDS)
   private rightCancelled = false // a boca abriu: esta piscada direita não clica
+  private restoreEyes: (() => void)[] = []
   private pointer: Pointer
   private calibration: EyeCalibration | null = null
   calibrationPhase: Phase | null = null
@@ -164,11 +173,13 @@ export class FaceController {
     this.releaseDrag()
     this.leftStart = this.rightStart = null
     this.pasteGesture.update(false, 0, false)
+    if (!this.calibration) this.restoreEyes = [this.leftEye.snapshot(), this.rightEye.snapshot()]
     this.calibration = new EyeCalibration()
     this.calibrationPhase = 'open'
   }
 
   cancelCalibration() {
+    if (this.calibration) this.restoreEyes.forEach((restore) => restore())
     this.calibration = null
     this.calibrationPhase = null
   }
@@ -192,7 +203,12 @@ export class FaceController {
     }
     this.calibrationResult = this.calibration!.result()
     this.calibration = null
-    this.applyCalibration(this.calibrationResult)
+    if (this.calibrationResult) this.applyCalibration(this.calibrationResult)
+    else this.restoreEyes.forEach((restore) => restore())
+    // Recentraliza no próximo trecho estável, já com a pessoa de frente para a tela.
+    this.centered = false
+    this.samples = []
+    this.waitingSince = null
     this.status = this.calibrationResult ? 'Olhos calibrados' : 'Calibração falhou'
   }
 

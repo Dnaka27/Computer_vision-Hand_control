@@ -94,6 +94,8 @@ body[data-state='loading'] #start { display: none; }
 #calibration progress::-webkit-progress-bar { background: var(--line); }
 #calibration progress::-webkit-progress-value { background: var(--accent); }
 .calibrating #tutorial, .calibrating #away { display: none; }
+/* no passo de calibrar, o botão do cartão é o único */
+body:has(#tutorial[data-step='calibrate']:not([hidden])) #calibrate { visibility: hidden; }
 #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
 #flash.go { animation: flash 0.9s ease-out; }
 @keyframes flash { 30% { opacity: 0.85; } }

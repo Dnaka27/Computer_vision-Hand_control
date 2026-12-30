@@ -30,6 +30,7 @@
       <div class="actions">
         <button id="challenge" class="highlight" type="button" disabled>Desafio 30 s</button>
         <button id="stop" type="button">Desligar <kbd>Esc</kbd></button>
+        <button id="calibrate" class="face-only" type="button" disabled><span>Calibrar olhos</span> <kbd>K</kbd></button>
         <button id="more" type="button" aria-expanded="false" aria-controls="more-actions">Mais</button>
         <div id="more-actions" class="secondary">
           <button id="present" type="button" disabled>Apresentar</button>
@@ -120,7 +121,6 @@
           <summary>Ajustes <span id="settings-summary"></span></summary>
           <div class="eyes face-only">
             <h2>Sinal dos olhos</h2>
-            <button id="calibrate" type="button" disabled>Calibrar <kbd>K</kbd></button>
             <label class="toggle"><input id="dwell" type="checkbox" /> Clique por permanência</label>
             <p>Esquerdo <span id="eye-left-value">sem sinal</span></p>
             <canvas id="eye-left" width="300" height="44" aria-hidden="true"></canvas>

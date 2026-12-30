@@ -79,6 +79,7 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
     if (!step) write(key(mode), 'done') // chegou ao fim: não volta sozinho, por qualquer saída
     playground.show(step?.scene ?? 'none')
     card.classList.remove('success')
+    card.dataset.step = step?.calibrate ? 'calibrate' : ''
     $('#tutorial-demo').innerHTML = DEMOS[step?.demo ?? 'done'] // desenhos fixos, sem dados de fora
     $('#tutorial-count').textContent = step ? `Gesto ${index + 1} de ${list.length}` : 'Tutorial concluído'
     $('#tutorial-title').textContent = step?.title ?? 'Pronto, é com você'

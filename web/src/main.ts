@@ -163,7 +163,8 @@ function beep(times: number) {
 }
 
 function calibrate() {
-  if (state !== 'on' || !session?.calibrate || presenting || challenge.active) return
+  if (state !== 'on' || !session?.calibrate || presenting) return
+  if (challenge.active) challenge.close()
   audio ??= new AudioContext() // criado a partir de um clique ou tecla, como o navegador exige
   audio.resume()
   phase = 'open'
@@ -193,7 +194,9 @@ function applyDwell(enabled: boolean) {
 const dwellEnabled = () => !!read(DWELL_KEY)
 
 function updateSettingsSummary() {
-  $('#settings-summary').textContent = mode === 'hand' ? '' : savedCalibration() ? 'olhos calibrados' : 'olhos sem calibrar'
+  const calibrated = !!savedCalibration()
+  $('#settings-summary').textContent = mode === 'hand' ? '' : calibrated ? 'olhos calibrados' : 'olhos sem calibrar'
+  $('#calibrate span').textContent = calibrated ? 'Recalibrar' : 'Calibrar olhos'
 }
 
 function showCalibration({ phase: next, result }: NonNullable<Frame['calibration']>) {
