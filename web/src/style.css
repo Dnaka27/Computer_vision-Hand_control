@@ -150,6 +150,7 @@ body[data-view='present'] #presentation { display: flex; justify-content: space-
 .demo .eye.shut { transform: scaleY(0.18); animation: shut 2.4s ease-in-out infinite; }
 .demo .eye.long { animation-duration: 4s; }
 .demo .raise { transform: translateY(-6px); animation: raise 2.4s ease-in-out infinite; }
+.demo .jaw { transform-box: fill-box; transform-origin: top; animation: jaw 2.4s ease-in-out infinite; }
 .demo .sway { animation: sway 2.4s ease-in-out infinite; }
 .demo .hand { stroke-width: 5; }
 .demo .from { opacity: 0.22; animation: before 2.4s steps(1) infinite; }
@@ -159,6 +160,7 @@ body[data-view='present'] #presentation { display: flex; justify-content: space-
 .demo .check { stroke: var(--ok); stroke-width: 5; }
 @keyframes shut { 0%, 30% { transform: scaleY(1); } 45%, 85% { transform: scaleY(0.18); } }
 @keyframes raise { 0%, 30% { transform: none; } 45%, 85% { transform: translateY(-6px); } }
+@keyframes jaw { 0%, 30% { transform: scaleY(0.25); } 45%, 85% { transform: none; } }
 @keyframes sway { 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } }
 @keyframes before { 0% { opacity: 1; } 45% { opacity: 0.12; } }
 @keyframes after { 0% { opacity: 0; } 45% { opacity: 1; } }

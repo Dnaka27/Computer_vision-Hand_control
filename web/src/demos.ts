@@ -2,15 +2,16 @@
  * Desenhos animados dos gestos. A pose do gesto é a base do desenho, então com movimento
  * reduzido ele continua mostrando o que fazer.
  */
-export type Demo = 'move' | 'click' | 'right' | 'drag' | 'copy' | 'calibrate' | 'closed' | 'dwell' | 'point' | 'pinch' | 'hold' | 'fist' | 'palm' | 'done'
+export type Demo = 'move' | 'click' | 'right' | 'drag' | 'copy' | 'paste' | 'calibrate' | 'closed' | 'dwell' | 'point' | 'pinch' | 'hold' | 'fist' | 'palm' | 'done'
 
 const svg = (content: string) => `<svg viewBox="0 0 80 80" focusable="false">${content}</svg>`
 
-function face(kind: string, { left = '', right = '', brows = '', extra = '' } = {}) {
+function face(kind: string, { left = '', right = '', brows = '', open = false, extra = '' } = {}) {
+  const mouth = open ? '<ellipse class="jaw" cx="40" cy="61" rx="7" ry="6"/>' : '<path d="M32 59q8 5 16 0"/>'
   const eye = (x: number, className: string) => `<ellipse class="eye ${className}" cx="${x}" cy="36" rx="6" ry="4.5"/>`
   return svg(`<g class="${kind}"><ellipse class="head" cx="40" cy="42" rx="24" ry="31"/>
     <g class="${brows}"><path d="M25 27h12M43 27h12"/></g>${eye(31, left)}${eye(49, right)}
-    <path d="M40 41v9h-3M32 59q8 5 16 0"/></g>${extra}`)
+    <path d="M40 41v9h-3"/>${mouth}</g>${extra}`)
 }
 
 const FINGERS = {
@@ -37,6 +38,7 @@ export const DEMOS: Record<Demo, string> = {
   right: face('', { right: 'shut' }),
   drag: face('', { left: 'shut long', extra: clock }),
   copy: face('', { brows: 'raise' }),
+  paste: face('', { right: 'shut', open: true }),
   calibrate: face(''),
   closed: face('', { left: 'shut', right: 'shut' }),
   dwell: face('', { extra: clock }),

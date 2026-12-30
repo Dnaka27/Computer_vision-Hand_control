@@ -37,6 +37,7 @@ export async function createFaceReader(model: Uint8Array): Promise<Reader<FaceRe
         blinkLeft: scores.eyeBlinkRight,
         blinkRight: scores.eyeBlinkLeft,
         browRaise: (scores.browInnerUp + scores.browOuterUpLeft + scores.browOuterUpRight) / 3,
+        jawOpen: scores.jawOpen,
       }
     },
     close: () => landmarker.close(),

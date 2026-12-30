@@ -8,6 +8,7 @@ export interface FaceReading {
   blinkLeft: number // olho esquerdo do usuário: 0 = aberto, 1 = fechado
   blinkRight: number
   browRaise: number
+  jawOpen: number
 }
 
 /** Dispara uma vez quando a expressão é mantida; só rearma depois de relaxar. */
@@ -24,10 +25,11 @@ class HoldGesture {
     return this.start === null ? 0 : clamp01((now - this.start) / this.holdSeconds)
   }
 
-  update(active: boolean, now: number) {
+  /** `released` falso interrompe a contagem sem rearmar: o gesto ainda não foi desfeito. */
+  update(active: boolean, now: number, released = !active) {
     if (!active) {
       this.start = null
-      this.armed = true
+      this.armed ||= released
       return false
     }
     this.start ??= now
@@ -119,7 +121,7 @@ class Dwell {
   }
 }
 
-/** Nariz = cursor. Olho esq. = clique (segurar = arrastar). Olho dir. = clique direito. Sobrancelhas = copiar. */
+/** Nariz = cursor. Olho esq. = clique (segurar = arrastar). Olho dir. = clique direito. Sobrancelhas = copiar. Olho dir. + boca aberta = colar. */
 export class FaceController {
   status = 'Aguardando'
   paused = false
@@ -145,6 +147,9 @@ export class FaceController {
   private releaseStart: number | null = null
   private browActive = false
   private copyGesture = new HoldGesture(config.GESTURE_HOLD_SECONDS)
+  private jawOpen = false
+  private pasteGesture = new HoldGesture(config.FACE_PASTE_HOLD_SECONDS)
+  private rightCancelled = false // a boca abriu: esta piscada direita não clica
   private pointer: Pointer
   private calibration: EyeCalibration | null = null
   calibrationPhase: Phase | null = null
@@ -158,6 +163,7 @@ export class FaceController {
   startCalibration() {
     this.releaseDrag()
     this.leftStart = this.rightStart = null
+    this.pasteGesture.update(false, 0, false)
     this.calibration = new EyeCalibration()
     this.calibrationPhase = 'open'
   }
@@ -200,6 +206,7 @@ export class FaceController {
   togglePause() {
     this.paused = !this.paused
     this.leftStart = this.rightStart = null // uma piscada interrompida não clica ao voltar
+    this.pasteGesture.update(false, 0, false)
     this.releaseDrag()
   }
 
@@ -216,7 +223,8 @@ export class FaceController {
       if (this.dragging && !this.releaseAfterGrace(now)) return
       this.leftStart = this.rightStart = null
       this.leftEye.closed = this.rightEye.closed = false
-      this.browActive = false
+      this.browActive = this.jawOpen = false
+      this.pasteGesture.update(false, now, false)
       this.dwellClick.reset()
       this.samples = []
       this.waitingSince = null
@@ -233,6 +241,7 @@ export class FaceController {
     const rightClosed = this.rightEye.update(reading.blinkRight)
     this.browActive =
       reading.browRaise > (this.browActive ? config.GESTURE_RELEASE_THRESHOLD : config.GESTURE_ACTIVE_THRESHOLD)
+    this.jawOpen = reading.jawOpen > (this.jawOpen ? config.JAW_CLOSED_THRESHOLD : config.JAW_OPEN_THRESHOLD)
 
     const asymmetry = this.leftEye.level - this.rightEye.level
     const winkLeft = leftClosed && (!rightClosed || asymmetry > config.WINK_ASYMMETRY)
@@ -267,6 +276,7 @@ export class FaceController {
     this.handleLeft(winkLeft, leftClosed, bothClosed, now)
     this.handleRight(winkRight, rightClosed, bothClosed, now)
     this.handleCopy(forming || this.dragging, now)
+    this.handlePaste(winkRight, rightClosed, now)
     this.handleDwell(still && this.centered && !this.dragging, now)
   }
 
@@ -349,6 +359,13 @@ export class FaceController {
 
   private handleRight(winking: boolean, closed: boolean, bothClosed: boolean, now: number) {
     if (bothClosed) this.rightStart = null
+    // Boca aberta com o olho direito é o gesto de colar, em qualquer ordem: nunca vira clique direito.
+    if (this.jawOpen && (closed || this.rightStart !== null)) this.rightCancelled = true
+    if (this.rightCancelled) {
+      this.rightStart = null
+      this.rightCancelled = closed
+      return
+    }
     if (winking) {
       this.rightStart ??= now
       this.status = 'Olho direito'
@@ -374,6 +391,22 @@ export class FaceController {
       this.status = 'Sobrancelhas'
       this.gesture = 'copy'
       this.progress = this.copyGesture.progress(now)
+    }
+  }
+
+  private handlePaste(winking: boolean, closed: boolean, now: number) {
+    const active = winking && this.jawOpen && !this.dragging
+    // Só rearma quando o olho abre ou a boca fecha; o outro olho apertar junto não conta.
+    if (this.pasteGesture.update(active, now, !closed || !this.jawOpen)) {
+      this.pointer.paste()
+      this.dwellClick.disarm()
+      this.status = 'Colar'
+      this.gesture = 'paste'
+      this.progress = 1
+    } else if (active) {
+      this.status = 'Olho direito e boca'
+      this.gesture = 'paste'
+      this.progress = this.pasteGesture.progress(now)
     }
   }
 

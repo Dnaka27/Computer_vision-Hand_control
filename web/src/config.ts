@@ -56,6 +56,11 @@ export const GESTURE_ACTIVE_THRESHOLD = 0.5
 export const GESTURE_RELEASE_THRESHOLD = 0.3
 export const GESTURE_HOLD_SECONDS = 0.5
 
+// Só na web: olho direito fechado com a boca aberta cola (no desktop o mesmo gesto alterna o ditado).
+export const JAW_OPEN_THRESHOLD = 0.4
+export const JAW_CLOSED_THRESHOLD = 0.25
+export const FACE_PASTE_HOLD_SECONDS = 0.6
+
 // Só na web: clique por permanência, para quem não pisca um olho só.
 export const DWELL_SECONDS = 1.2
 export const DWELL_RADIUS = 0.035 // fração da área de teste

@@ -32,6 +32,7 @@ function steps(mode: Mode, dwell: boolean): Step[] {
   if (dwell) {
     return [move, { scene: 'click', demo: 'dwell', title: 'Clique parando', text: 'Deixe o cursor parado sobre o alvo até o anel completar.', done: 'hit' }, copy]
   }
+  const paste: Step = { scene: 'paste', demo: 'paste', title: 'Cole o texto', text: 'Feche o olho direito, abra a boca e segure por um instante.', done: 'pasted' }
   return [
     move,
     { scene: 'none', demo: 'calibrate', title: 'Calibre os olhos', text: 'São 6 segundos: primeiro olhos abertos, depois fechados. A tela avisa cada troca.', calibrate: true },
@@ -39,6 +40,7 @@ function steps(mode: Mode, dwell: boolean): Step[] {
     { scene: 'right', demo: 'right', title: 'Clique direito', text: 'Sobre o alvo âmbar, feche o olho direito por meio segundo e abra.', done: 'right-hit' },
     { scene: 'drag', demo: 'drag', title: 'Arraste o objeto', text: 'Sobre o objeto, mantenha o olho esquerdo fechado, leve até o destino e abra.', done: 'dragged' },
     copy,
+    paste,
   ]
 }
 
