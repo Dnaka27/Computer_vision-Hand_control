@@ -1,4 +1,6 @@
 /** Gráfico do sinal de piscada de um olho nos últimos segundos, com o limiar de fechamento. */
+import { localized, t } from './i18n.ts'
+
 const SAMPLES = 150
 
 export function createSignal(canvas: HTMLCanvasElement, readout: HTMLElement) {
@@ -30,12 +32,13 @@ export function createSignal(canvas: HTMLCanvasElement, readout: HTMLElement) {
     push(score: number, threshold: number, closed: boolean) {
       history.push(score)
       if (history.length > SAMPLES) history.shift()
-      readout.textContent = `${Math.round(score * 100)}% / ${Math.round(threshold * 100)}%`
+      const value = `${Math.round(score * 100)}% / ${Math.round(threshold * 100)}%`
+      localized(readout, () => value)
       draw(threshold, closed)
     },
     clear() {
       history.length = 0
-      readout.textContent = 'sem sinal'
+      localized(readout, () => t('signal.none'))
       draw(null, false)
     },
   }

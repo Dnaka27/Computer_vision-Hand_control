@@ -22,14 +22,22 @@ h1, h2, p, ul, ol { margin: 0; }
 ul, ol { padding: 0; }
 h1 { font-size: 1.05rem; font-weight: 600; }
 
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .repo { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
 .links { display: flex; gap: 6px; }
 .links a { display: grid; place-items: center; width: 32px; height: 32px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
 .links a:hover { color: var(--text); background: var(--raised); }
 .links svg { width: 17px; height: 17px; fill: currentColor; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#lang { color: var(--muted); white-space: nowrap; }
+html[lang='en'] #lang [data-lang='en'], html[lang='pt-BR'] #lang [data-lang='pt'] { color: var(--text); font-weight: 600; }
+/* até o idioma ser aplicado, nada aparece; se o script falhar, o português surge depois */
+html[data-pending] body { visibility: hidden; animation: reveal 0s 4s forwards !important; }
+@keyframes reveal { to { visibility: visible; } }
 body[data-state='off'] .actions { display: none; }
+/* com a câmera ligada os controles ocupam a linha; o repositório volta ao desligar */
+body[data-state='on'] .repo { display: none; }
+body[data-state='on'] #lang { margin-left: auto; }
 
 fieldset { display: flex; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 fieldset span { display: block; padding: 5px 18px; font-size: 0.85rem; cursor: pointer; }
@@ -239,9 +247,11 @@ body[data-mode='hand'] .face-only { display: none !important; }
 @media (max-width: 800px) {
   body { gap: 8px; padding: 8px; }
   header { gap: 6px 10px; }
+  body[data-state='on'] #lang { margin-left: 0; }
   .repo { display: none; }
   h1 { flex: 1; font-size: 1rem; white-space: nowrap; order: -2; }
   .links { order: -1; }
+  #lang { order: -1; padding-inline: 8px; }
   .actions { width: 100%; }
   #more { display: block; margin-left: auto; }
   .secondary { display: none; }

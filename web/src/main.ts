@@ -5,6 +5,7 @@ import * as config from './config.ts'
 import { DEMOS } from './demos.ts'
 import { FaceController } from './face.ts'
 import { HandController, INDEX_FINGER_TIP } from './hand.ts'
+import { initLanguage, localized, t, toggleLanguage, type TextKey } from './i18n.ts'
 import { loadAssets } from './load.ts'
 import { drawLandmarks } from './overlay.ts'
 import { createPlayground } from './playground.ts'
@@ -22,7 +23,7 @@ type State = 'off' | 'loading' | 'on'
 
 /** O que a interface precisa saber sobre um quadro processado. */
 interface Frame {
-  status: string
+  status: TextKey
   gesture: Gesture | null
   progress: number // quanto falta para o gesto disparar (0-1)
   mesh: Landmark[] | null
@@ -64,10 +65,6 @@ const calibrateButton = $<HTMLButtonElement>('#calibrate')
 const stats = $('#stats')
 const CALIBRATION_KEY = 'hand-control.eyes'
 const DWELL_KEY = 'hand-control.dwell'
-const PROMPTS = {
-  open: ['Mantenha os olhos abertos', 'Quando este aviso mudar, feche os dois.'],
-  closed: ['Feche os dois olhos', 'Abra quando a tela piscar, vibrar ou tocar dois bipes.'],
-}
 
 let mode: Mode = 'face'
 let state: State = 'off'
@@ -89,10 +86,6 @@ let phaseStartedAt = 0
 
 const AWAY_AFTER_MS = 700
 const INIT_TIMEOUT_MS = 30_000
-const AWAY = {
-  face: 'Nenhum rosto no quadro. Fique de frente para a câmera, com o rosto iluminado.',
-  hand: 'Nenhuma mão no quadro. Mostre a mão inteira para a câmera.',
-}
 const app = inAppBrowser()
 const touch = matchMedia('(pointer: coarse)')
 
@@ -176,7 +169,8 @@ function calibrate() {
 function announce(next: 'open' | 'closed') {
   phaseStartedAt = performance.now()
   $('#calibration-demo').innerHTML = DEMOS[next === 'open' ? 'calibrate' : 'closed']
-  ;[$('#calibration h2').textContent, $('#calibration p').textContent] = PROMPTS[next]
+  localized($('#calibration h2'), () => t(`calibration.${next}.title`))
+  localized($('#calibration p'), () => t(`calibration.${next}.text`))
 }
 
 function showCountdown(now: number) {
@@ -195,8 +189,9 @@ const dwellEnabled = () => !!read(DWELL_KEY)
 
 function updateSettingsSummary() {
   const calibrated = !!savedCalibration()
-  $('#settings-summary').textContent = mode === 'hand' ? '' : calibrated ? 'olhos calibrados' : 'olhos sem calibrar'
-  $('#calibrate span').textContent = calibrated ? 'Recalibrar' : 'Calibrar olhos'
+  const face = mode === 'face'
+  localized($('#settings-summary'), () => (face ? t(calibrated ? 'settings.calibrated' : 'settings.uncalibrated') : ''))
+  localized($('#calibrate span'), () => t(calibrated ? 'actions.recalibrate' : 'actions.calibrate'))
 }
 
 function showCalibration({ phase: next, result }: NonNullable<Frame['calibration']>) {
@@ -212,14 +207,12 @@ function showCalibration({ phase: next, result }: NonNullable<Frame['calibration
   tutorial.calibrated(!!result)
   if (result) write(CALIBRATION_KEY, JSON.stringify(result))
   updateSettingsSummary()
-  $('#log').textContent = result
-    ? 'Olhos calibrados.'
-    : 'Não consegui distinguir aberto de fechado. Ilumine o rosto, deixe a câmera na altura dos olhos e calibre de novo.'
+  localized($('#log'), () => t(result ? 'calibration.done' : 'calibration.failed'))
 }
 
-function setState(next: State, message: string) {
+function setState(next: State, message: TextKey) {
   state = document.body.dataset.state = next
-  status.textContent = message
+  localized(status, () => t(message))
   recenterButton.disabled = pauseButton.disabled = calibrateButton.disabled = next !== 'on' || mode !== 'face'
   for (const id of ['#redo-tutorial', '#challenge', '#present']) $<HTMLButtonElement>(id).disabled = next !== 'on'
 }
@@ -280,7 +273,7 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
 
 /** Retorno imediato: linha do guia acesa, anel de progresso no cursor, sinal dos olhos e calibração. */
 function showFeedback({ status: text, gesture, progress, eyes, calibration }: Frame, now: number) {
-  if (status.textContent !== text) status.textContent = text
+  localized(status, () => t(text))
   cursor.style.setProperty('--progress', String(progress < 1 ? progress : 0))
   const row = gesture && document.querySelector<HTMLElement>(`.${mode}-only [data-gesture="${gesture}"]`)
   if (row) {
@@ -326,7 +319,10 @@ function tick() {
   frames++
   busyMs += performance.now() - now
   if (now - statsAt >= 1000) {
-    if (statsAt) stats.textContent = `Desempenho: ${Math.round((frames * 1000) / (now - statsAt))} quadros/s, ${Math.round(busyMs / frames)} ms por quadro`
+    if (statsAt) {
+      const [fps, ms] = [Math.round((frames * 1000) / (now - statsAt)), Math.round(busyMs / frames)]
+      localized(stats, () => t('stats.value', fps, ms))
+    }
     frames = busyMs = 0
     statsAt = now
   }
@@ -334,7 +330,7 @@ function tick() {
   showFeedback(frame, now)
   if (presenting) {
     if (frame.mesh) drawLandmarks(context, frame.mesh, mode, frame.gesture !== null && frame.gesture !== 'move')
-    $('#caption').textContent = frame.status
+    localized($('#caption'), () => t(frame.status))
   }
   tutorial.frame(now)
   showAway(frame.eye === null, now)
@@ -345,10 +341,11 @@ function showAway(missing: boolean, now: number) {
   missingSince = missing ? (missingSince ?? now) : null
   const warning = $('#away')
   warning.hidden = missingSince === null || now - missingSince < AWAY_AFTER_MS
-  if (warning.textContent !== AWAY[mode]) warning.textContent = AWAY[mode]
+  const where = mode
+  localized(warning, () => t(`away.${where}`))
 }
 
-function stop(message = 'Câmera desligada') {
+function stop(message: TextKey = 'state.off') {
   generation++
   present(false)
   tutorial.close()
@@ -370,7 +367,7 @@ function stop(message = 'Câmera desligada') {
   cursor.style.setProperty('--progress', '0')
   signals.forEach((signal) => signal.clear())
   $('#calibration').hidden = true
-  stats.textContent = 'Desempenho: sem sinal'
+  localized(stats, () => t('stats.none'))
   missingSince = null
   $('#away').hidden = true
   $('#loading').hidden = true
@@ -381,9 +378,10 @@ function stop(message = 'Câmera desligada') {
 }
 
 function clearProblem() {
-  $('#error').textContent = ''
+  localized($('#error'), () => '')
+  localized($('#copy-link'), () => t('intro.copyLink'))
+  localized($('#start'), () => t('intro.start'))
   $('#copy-link').hidden = true
-  $('#start').textContent = 'Ligar câmera'
   $('.intro').classList.remove('problem')
   $('#inapp').hidden = !app
   $('#copy-link').hidden = !app
@@ -393,19 +391,19 @@ function clearProblem() {
 function fail(problem: Problem) {
   const { status: label, message } = describe(problem, touch.matches, app)
   stop(label)
-  $('#error').textContent = message
+  localized($('#error'), message)
   $('#copy-link').hidden = !(app && (problem === 'denied' || problem === 'unsupported'))
   $('#inapp').hidden = true // o erro já explica o que fazer
   $('.intro').classList.add('problem') // abre espaço: sai a apresentação, fica o que fazer
-  $('#start').textContent = 'Tentar de novo'
+  localized($('#start'), () => t('intro.retry'))
 }
 
-function showProgress(label: string, fraction: number | null) {
+function showProgress(label: () => string, fraction: number | null) {
   $('#loading').hidden = false
   const bar = $<HTMLProgressElement>('#progress')
   if (fraction === null) bar.removeAttribute('value')
   else bar.value = fraction
-  $('#progress-label').textContent = label
+  localized($('#progress-label'), label)
 }
 
 /** Cria a sessão com limite de tempo; uma que chegue atrasada é fechada. */
@@ -426,8 +424,8 @@ async function start() {
   const abort = (loading = new AbortController())
   let step: 'camera' | 'download' | 'init' = 'camera'
   clearProblem()
-  setState('loading', 'Aguardando a permissão da câmera')
-  showProgress('Permita o uso da câmera no aviso do navegador.', null)
+  setState('loading', 'state.permission')
+  showProgress(() => t('loading.permission'), null)
   try {
     if (!navigator.mediaDevices?.getUserMedia) return fail('unsupported')
     const media = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
@@ -439,22 +437,22 @@ async function start() {
     await video.play()
     if (current !== generation) return
     step = 'download'
-    setState('loading', 'Carregando o modelo')
-    showProgress('Baixando o modelo: 0%', 0)
+    setState('loading', 'state.model')
+    showProgress(() => t('loading.download', 0), 0)
     const model = await loadAssets(
       mode,
-      (fraction) => current === generation && showProgress(`Baixando o modelo: ${Math.floor(fraction * 100)}%`, fraction),
+      (fraction) => current === generation && showProgress(() => t('loading.download', Math.floor(fraction * 100)), fraction),
       abort.signal,
     )
     if (current !== generation) return
     step = 'init'
-    showProgress('Preparando o reconhecimento...', null)
+    showProgress(() => t('loading.preparing'), null)
     const created = await createSessionInTime(mode, model)
     if (current !== generation) return created.close()
     session = created
     loading = null
     $('#loading').hidden = true
-    setState('on', 'Câmera ligada')
+    setState('on', 'state.on')
     playground.reset()
     playground.setRightTargets(mode === 'face' && !dwellEnabled())
     if (!tutorial.seen(mode)) tutorial.start(mode)
@@ -470,14 +468,16 @@ async function copyLink() {
   const button = $('#copy-link')
   try {
     await navigator.clipboard.writeText(location.href)
-    button.textContent = 'Link copiado'
+    localized(button, () => t('intro.linkCopied'))
   } catch {
-    button.textContent = location.href // sem permissão de cópia: mostra para copiar à mão
+    localized(button, () => location.href) // sem permissão de cópia: mostra para copiar à mão
   }
 }
 
 $('#copy-link').addEventListener('click', copyLink)
-if (app) $('#inapp p').textContent = `Você está no navegador ${app}. Se a câmera não ligar, abra esta página no Chrome ou Safari.`
+initLanguage()
+if (app) localized($('#inapp p'), () => t('intro.inapp', app))
+$('#lang').addEventListener('click', toggleLanguage)
 clearProblem()
 updateSettingsSummary()
 $('#start').addEventListener('click', start)

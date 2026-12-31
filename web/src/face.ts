@@ -1,5 +1,6 @@
 import { EyeCalibration, type Calibration, type Phase } from './calibration.ts'
 import * as config from './config.ts'
+import type { TextKey } from './i18n.ts'
 import { clamp01, type Gesture, type Pointer } from './pointer.ts'
 import { OneEuroFilter, type Point } from './smoothing.ts'
 
@@ -131,7 +132,7 @@ class Dwell {
 
 /** Nariz = cursor. Olho esq. = clique (segurar = arrastar). Olho dir. = clique direito. Sobrancelhas = copiar. Olho dir. + boca aberta = colar. */
 export class FaceController {
-  status = 'Aguardando'
+  status: TextKey = 'status.waiting'
   paused = false
   gesture: Gesture | null = null
   progress = 0
@@ -198,7 +199,7 @@ export class FaceController {
       this.rightEye.update(reading.blinkRight)
     }
     if (phase !== 'done') {
-      this.status = 'Calibrando'
+      this.status = 'status.calibrating'
       return
     }
     this.calibrationResult = this.calibration!.result()
@@ -209,7 +210,7 @@ export class FaceController {
     this.centered = false
     this.samples = []
     this.waitingSince = null
-    this.status = this.calibrationResult ? 'Olhos calibrados' : 'Calibração falhou'
+    this.status = this.calibrationResult ? 'status.calibrated' : 'status.calibrationFailed'
   }
 
   recenter() {
@@ -247,7 +248,7 @@ export class FaceController {
       this.lostSince ??= now
       this.shutSince = null
       if (now - this.lostSince >= config.FACE_CENTER_LOST_SECONDS) this.centered = false
-      this.status = 'Sem rosto'
+      this.status = 'status.noFace'
       return
     }
 
@@ -273,10 +274,10 @@ export class FaceController {
     }
 
     if (this.paused) {
-      this.status = 'Pausado'
+      this.status = 'status.paused'
       return
     }
-    this.status = bothClosed ? 'Olhos fechados' : 'Movendo'
+    this.status = bothClosed ? 'status.eyesClosed' : 'status.moving'
     if (!forming && !this.browActive) this.gesture = 'move'
 
     // O cursor congela enquanto uma piscada ou expressão se forma, para não deslocar o alvo.
@@ -286,7 +287,7 @@ export class FaceController {
       // Passada a espera máxima, centraliza mesmo com os olhos lidos como fechados.
       if (still || now - this.waitingSince >= config.FACE_CENTER_MAX_WAIT_SECONDS) this.findCenter(reading.nose, now)
     }
-    if (!this.centered) this.status = 'Centralizando'
+    if (!this.centered) this.status = 'status.centering'
     else if (this.dragging || still) this.moveCursor(reading.nose, now)
 
     this.handleLeft(winkLeft, leftClosed, bothClosed, now)
@@ -323,10 +324,10 @@ export class FaceController {
     const { fired, progress } = this.dwellClick.update(this.cursor, now)
     if (fired) {
       this.pointer.click()
-      this.status = 'Clique'
+      this.status = 'status.click'
       this.gesture = 'click'
     } else if (progress > 0.15) {
-      this.status = 'Parado para clicar'
+      this.status = 'status.still'
       this.gesture = 'click'
       this.progress = progress
     }
@@ -344,7 +345,7 @@ export class FaceController {
     if (this.dragging) {
       // Arrastando, só a reabertura do olho esquerdo solta; o outro olho não interfere.
       if (closed) this.releaseStart = null
-      this.status = !closed && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
+      this.status = !closed && this.releaseAfterGrace(now) ? 'status.released' : 'status.dragging'
       this.gesture = 'drag'
       this.progress = 1
       return
@@ -360,14 +361,14 @@ export class FaceController {
         this.releaseStart = null
         this.leftStart = null
       }
-      this.status = this.dragging ? 'Arrastando' : 'Olho esquerdo'
+      this.status = this.dragging ? 'status.dragging' : 'status.leftEye'
       if (this.dragging) this.gesture = 'drag'
       return
     }
     if (this.leftStart !== null && !closed && now - this.leftStart >= config.WINK_MIN_SECONDS_LEFT) {
       this.pointer.click()
       this.dwellClick.disarm()
-      this.status = 'Clique'
+      this.status = 'status.click'
       this.gesture = 'click'
     }
     this.leftStart = null
@@ -384,14 +385,14 @@ export class FaceController {
     }
     if (winking) {
       this.rightStart ??= now
-      this.status = 'Olho direito'
+      this.status = 'status.rightEye'
       this.gesture = 'right'
       this.progress = clamp01((now - this.rightStart) / config.WINK_MIN_SECONDS_RIGHT)
       return
     }
     if (this.rightStart !== null && !closed && now - this.rightStart >= config.WINK_MIN_SECONDS_RIGHT) {
       this.pointer.rightClick()
-      this.status = 'Clique direito'
+      this.status = 'status.rightClick'
       this.gesture = 'right'
     }
     this.rightStart = null
@@ -401,10 +402,10 @@ export class FaceController {
     const active = this.browActive && !blocked
     if (this.copyGesture.update(active, now)) {
       this.pointer.copy()
-      this.status = 'Copiar'
+      this.status = 'status.copy'
       this.gesture = 'copy'
     } else if (active) {
-      this.status = 'Sobrancelhas'
+      this.status = 'status.brows'
       this.gesture = 'copy'
       this.progress = this.copyGesture.progress(now)
     }
@@ -416,11 +417,11 @@ export class FaceController {
     if (this.pasteGesture.update(active, now, !closed || !this.jawOpen)) {
       this.pointer.paste()
       this.dwellClick.disarm()
-      this.status = 'Colar'
+      this.status = 'status.paste'
       this.gesture = 'paste'
       this.progress = 1
     } else if (active) {
-      this.status = 'Olho direito e boca'
+      this.status = 'status.eyeAndMouth'
       this.gesture = 'paste'
       this.progress = this.pasteGesture.progress(now)
     }
