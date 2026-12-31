@@ -16,6 +16,8 @@ export type Figure = 'face' | 'hand'
 type Vec = [number, number, number]
 type Edge = [number, number]
 
+const FRAME_60_MS = 1000 / 60
+
 const toEdges = (list: { start: number; end: number }[]): Edge[] => list.map((c) => [c.start, c.end])
 
 /** Figuras de repouso, em unidades da altura da sala e centradas na origem. */
@@ -66,6 +68,9 @@ export function createRoom(canvas: HTMLCanvasElement) {
   let targetY = 0
   let width = 0
   let height = 0
+  let changed = true
+  let drawnAt = 0
+  let idleDue = 0 // prazo do próximo desenho sem quadro da câmera
 
   new ResizeObserver(() => {
     const ratio = Math.min(devicePixelRatio, 2)
@@ -74,6 +79,7 @@ export function createRoom(canvas: HTMLCanvasElement) {
     canvas.width = width * ratio
     canvas.height = height * ratio
     context.setTransform(ratio, 0, 0, ratio, 0, 0)
+    changed = true // redimensionar apaga o canvas
   }).observe(canvas)
 
   // Sem câmera, o mouse ou o toque faz o papel da cabeça; arrastar gira a figura.
@@ -211,10 +217,19 @@ export function createRoom(canvas: HTMLCanvasElement) {
   function render(time: number) {
     requestAnimationFrame(render)
     if (!width) return
+    // Rastreando, a cena só muda com um quadro novo da câmera. Parada, o balanço não passa de ~60 por
+    // segundo, mesmo em telas de 120 Hz ou mais (a folga de 2 ms absorve a oscilação de uma tela de 60).
+    if (!changed && (mesh || time < idleDue - 2)) return
+    // prazo acumulado: em 75 ou 144 Hz a média continua 60, sem cair para o divisor da tela
+    idleDue = Math.max(idleDue + FRAME_60_MS, time)
+    // mesma velocidade de aproximação qualquer que seja o intervalo entre desenhos
+    const ease = 1 - 0.92 ** ((time - drawnAt) / FRAME_60_MS)
+    drawnAt = time
+    changed = false
     const goalX = still.matches ? 0 : targetX
     const goalY = still.matches ? 0 : targetY
-    lookX += (goalX - lookX) * 0.08
-    lookY += (goalY - lookY) * 0.08
+    lookX += (goalX - lookX) * ease
+    lookY += (goalY - lookY) * ease
     context.clearRect(0, 0, width, height)
     drawRoom()
     drawFigure(time)
@@ -226,9 +241,11 @@ export function createRoom(canvas: HTMLCanvasElement) {
       figure = next
       idle = next === 'face' ? idleHead() : idleHand()
       mesh = null
+      changed = true
     },
     /** `eye` é o ponto (0-1) do quadro que define de onde se olha a sala. */
     track(next: Landmark[] | null, eye: [number, number] | null, active: boolean, ratio = aspect) {
+      changed = true
       mesh = next
       aspect = ratio
       highlight = active
