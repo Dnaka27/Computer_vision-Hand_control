@@ -1,12 +1,10 @@
 import { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision'
-import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
-import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 import * as config from './config.ts'
 import type { FaceReading } from './face.ts'
 import type { Landmark } from './room.ts'
+import { fileset } from './load.ts'
 import type { Point } from './smoothing.ts'
 
-const fileset = { wasmLoaderPath, wasmBinaryPath }
 const NOSE_TIP = 1
 
 export interface Reader<T> {
@@ -17,9 +15,9 @@ export interface Reader<T> {
   mesh: Landmark[] | null
 }
 
-export async function createFaceReader(): Promise<Reader<FaceReading>> {
+export async function createFaceReader(model: Uint8Array): Promise<Reader<FaceReading>> {
   const landmarker = await FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: config.FACE_MODEL_URL },
+    baseOptions: { modelAssetBuffer: model },
     runningMode: 'VIDEO',
     numFaces: 1,
     minFaceDetectionConfidence: config.MIN_FACE_DETECTION_CONFIDENCE,
@@ -39,6 +37,7 @@ export async function createFaceReader(): Promise<Reader<FaceReading>> {
         blinkLeft: scores.eyeBlinkRight,
         blinkRight: scores.eyeBlinkLeft,
         browRaise: (scores.browInnerUp + scores.browOuterUpLeft + scores.browOuterUpRight) / 3,
+        jawOpen: scores.jawOpen,
       }
     },
     close: () => landmarker.close(),
@@ -47,9 +46,9 @@ export async function createFaceReader(): Promise<Reader<FaceReading>> {
 }
 
 /** Landmarks da mão em pixels do quadro. */
-export async function createHandReader(): Promise<Reader<Point[]>> {
+export async function createHandReader(model: Uint8Array): Promise<Reader<Point[]>> {
   const landmarker = await HandLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: config.HAND_MODEL_URL },
+    baseOptions: { modelAssetBuffer: model },
     runningMode: 'VIDEO',
     numHands: 1,
     minHandDetectionConfidence: config.MIN_HAND_DETECTION_CONFIDENCE,

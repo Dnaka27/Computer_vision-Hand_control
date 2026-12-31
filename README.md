@@ -2,6 +2,8 @@
 
 Control your mouse cursor with your hand or with your head and eyes, captured through your webcam.
 
+**Try it in the browser: [hand-control-mu.vercel.app](https://hand-control-mu.vercel.app/)** (no install, the video never leaves your device).
+
 ---
 
 ## Technologies
@@ -15,7 +17,14 @@ Control your mouse cursor with your hand or with your head and eyes, captured th
 
 ## Web demo
 
-Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScript), driving a virtual cursor inside a test area. Video never leaves the device.
+Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScript), driving a virtual cursor inside a test area. Video never leaves the device. The interface is in Portuguese.
+
+- Guided tutorial, one gesture at a time, including eye calibration
+- Face mode pastes with the right eye closed and the mouth open (held 0.6s). The desktop app uses that gesture for voice typing instead
+- Eye calibration stays one click away (also the `K` key); a cancelled or failed run keeps the previous values
+- Dwell click for people who cannot wink one eye
+- 30 second challenge with a result card to download or share
+- Presentation mode: full screen camera with the tracked points, for screen recording
 
 ```bash
 cd web
@@ -27,24 +36,50 @@ To deploy on Vercel, set the project root directory to `web`; `web/vercel.json` 
 
 ---
 
-## Face mode (default)
+## Desktop version
+
+**The desktop app takes over your real mouse.** Its interface and voice commands are in Portuguese. Press `ESC` in the camera window to quit (click the window first if it lost focus).
+
+### Requirements
+
+- Windows 10 or 11 (uses DirectShow, `winsound` and `SendInput`)
+- Python 3.14 (the version it is tested with)
+- A webcam; a microphone only for voice typing
+- Internet on the first run, to download the detection models (about 4 to 8 MB) and, with voice on, the speech model (about 500 MB)
+
+### Installation
 
 ```bash
-python main.py            # face mode
-python main.py --mode hand
+git clone https://github.com/Dnaka27/Computer_vision-Hand_control.git
+cd Computer_vision-Hand_control
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python main.py              # face mode (default)
+.venv\Scripts\python main.py --mode hand  # hand mode
+.venv\Scripts\python main.py --no-voice   # without voice typing
 ```
+
+---
+
+## Face mode (default)
 
 | Action | Result |
 |---|---|
 | Move your nose | Move cursor (nose tip, MediaPipe FaceLandmarker) |
-| Wink left eye (0.4s+) | Left click |
-| Hold left wink (1.1s+) | Click and hold (drag); open the eye to release |
-| Wink right eye (0.4s+) | Right click |
+| Close left eye for 0.25s or more, then open | Left click |
+| Keep left eye closed (1.1s+) | Click and hold (drag); open the eye to release |
+| Close right eye for 0.35s or more, then open | Right click |
 | Blink both eyes | Ignored (natural blink) |
 | Raise eyebrows (hold 0.5s) | Copy (Ctrl+C) |
+| Right eye closed + mouth open (1s) | Start or stop voice typing |
 | `C` key | Recenter: current nose position becomes screen center |
 | `P` key | Pause / resume |
 | `K` key | Calibrate eyes: keep them open until the beep, then closed until the double beep |
+| `V` key | Start or stop voice typing |
+
+The screen center is set automatically from the first steady position of your face, and again after it leaves the frame for 2 seconds.
+
+Voice typing runs locally (faster-whisper). Say "iniciar ditado" or "parar ditado" to toggle it, "enviar" to press Enter and "apagar" to erase the last phrase.
 
 Eye state comes from MediaPipe's blink blendshape scores, with hysteresis so the click threshold doesn't flicker. The cursor freezes while a wink forms, so clicking doesn't nudge the target. Movement uses a One Euro filter (steady at rest, low lag when moving). If left and right winks come out swapped on your camera, set `SWAP_EYES = True` in `src/hand_control/config.py`; sensitivity and timings are there too.
 
@@ -60,32 +95,22 @@ Turns your webcam into a virtual mouse controller. Hand detection runs on Google
 | Gesture | Action |
 |---|---|
 | Move index finger | Move cursor |
-| Quick thumb curl into the palm | Left click |
-| Hold thumb curled (0.35s+) | Click and hold (drag) |
-| Closed fist (all 5 fingers curled), held ~0.4s | Copy (Ctrl+C) |
-| Open palm (all 5 fingers extended), held ~0.4s | Paste (Ctrl+V) |
+| Thumb open (L shape), then curl it and open again | Left click |
+| Keep the thumb curled (0.35s+) | Click and hold (drag) |
+| Closed fist, held 0.6s | Copy (Ctrl+C) |
+| Open palm with all fingers, held 1s | Paste (Ctrl+V) |
 
-The index finger never takes part in the click gesture — it only drives the cursor. Curling the thumb toward the palm doesn't move the index fingertip, so clicking never nudges the cursor off target. Copy/paste require the whole hand to commit to a fist or an open palm, which keeps them clearly distinct from pointing (index finger only) and clicking (thumb only) — there's no natural real-world gesture for copy/paste (per HCI gesture-elicitation research), so this leans on the closest physical metaphor available: grab to take a copy, open the hand to release it. Both fire once per sustained pose and re-arm only once the hand returns to a neutral shape, so holding the pose doesn't repeat-fire. All gesture states are derived purely from landmark geometry (fingertip-to-wrist vs. knuckle-to-wrist distance), no external classifier involved.
+A click only counts after the app has seen your thumb open with the index finger up, so pointing with a relaxed, folded thumb just moves the cursor. The same applies right after a fist or an open palm. Only the central part of the camera frame is mapped to the screen, so you can reach the edges without your hand leaving the picture.
 
-Cursor movement is smoothed with an exponential moving average to reduce jitter. The app displays handedness, detection confidence, and the current action state on screen to help with calibration (`src/hand_control/config.py`).
+The cursor freezes while the thumb is curled, so clicking never nudges it off target. Copy and paste need the whole hand and fire once per sustained pose. All gesture states come from landmark geometry, with no external classifier. Movement is smoothed with an exponential moving average; timings and thresholds are in `src/hand_control/config.py`.
 
 ---
 
 ## Project structure
 
-- `main.py` — thin entrypoint that runs the capture loop
-- `src/hand_control/` — camera setup, hand detection (MediaPipe), gesture classification, action mapping, cursor smoothing, and config constants
-
----
-
-## Installation
-
-```bash
-pip install -r requirements.txt
-python main.py
-```
-
-A webcam window will open. Place your hand in front of the camera to start controlling the mouse.
+- `main.py`: entrypoint that runs the capture loop
+- `src/hand_control/`: camera, detection (MediaPipe), gesture logic, actions, voice and configuration
+- `web/`: browser demo (Vite and TypeScript)
 
 ---
 

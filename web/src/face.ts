@@ -8,6 +8,7 @@ export interface FaceReading {
   blinkLeft: number // olho esquerdo do usuário: 0 = aberto, 1 = fechado
   blinkRight: number
   browRaise: number
+  jawOpen: number
 }
 
 /** Dispara uma vez quando a expressão é mantida; só rearma depois de relaxar. */
@@ -24,10 +25,11 @@ class HoldGesture {
     return this.start === null ? 0 : clamp01((now - this.start) / this.holdSeconds)
   }
 
-  update(active: boolean, now: number) {
+  /** `released` falso interrompe a contagem sem rearmar: o gesto ainda não foi desfeito. */
+  update(active: boolean, now: number, released = !active) {
     if (!active) {
       this.start = null
-      this.armed = true
+      this.armed ||= released
       return false
     }
     this.start ??= now
@@ -46,6 +48,7 @@ class Eye {
   shut = config.EYE_DEFAULT_SHUT // pontuação do olho fechado
   level = 0 // fechamento relativo à linha de base
   score = 0
+  private previous: number | null = null // referência anterior a um reaprendizado
 
   /** Pontuação a partir da qual o olho conta como fechado. */
   get threshold() {
@@ -53,7 +56,23 @@ class Eye {
     return baseline + this.span(baseline) * config.EYE_CLOSED_RATIO
   }
 
+  /** Guarda a referência atual e devolve como voltar a ela, para uma calibração que não terminar. */
+  snapshot() {
+    const { baseline, previous } = this
+    return () => {
+      Object.assign(this, { baseline, previous, closed: false })
+    }
+  }
+
+  /** A leitura atual passa a ser a de olho aberto, até o olho voltar à faixa de antes. */
+  relearn() {
+    this.previous ??= this.baseline
+    this.baseline = Math.min(this.score, config.EYE_BASELINE_MAX, this.shut - config.EYE_MIN_SPAN)
+    this.closed = false
+  }
+
   calibrate(opened: number, shut: number) {
+    this.previous = null
     this.baseline = Math.min(opened, config.EYE_BASELINE_MAX)
     this.shut = shut
     this.closed = false
@@ -64,6 +83,10 @@ class Eye {
   }
 
   update(score: number) {
+    if (this.previous !== null && score <= this.previous + config.EYE_MIN_SPAN) {
+      this.baseline = this.previous
+      this.previous = null
+    }
     const baseline = this.baseline ?? Math.min(score, config.EYE_BASELINE_MAX)
     const span = this.span(baseline)
     this.score = score
@@ -77,14 +100,52 @@ class Eye {
   }
 }
 
-/** Nariz = cursor. Olho esq. = clique (segurar = arrastar). Olho dir. = clique direito. Sobrancelhas = copiar. */
+/** Clique por permanência: cursor parado por DWELL_SECONDS; só rearma depois de sair do lugar. */
+class Dwell {
+  private anchor: Point | null = null
+  private since = 0
+  private armed = true
+
+  reset() {
+    this.anchor = null
+  }
+
+  /** Impede novo clique até o cursor sair daqui. */
+  disarm() {
+    this.armed = false
+  }
+
+  update(position: Point, now: number): { fired: boolean; progress: number } {
+    if (!this.anchor || Math.hypot(position[0] - this.anchor[0], position[1] - this.anchor[1]) > config.DWELL_RADIUS) {
+      this.armed = this.anchor !== null || this.armed
+      this.anchor = position
+      this.since = now
+    }
+    if (!this.armed) return { fired: false, progress: 0 }
+    const progress = clamp01((now - this.since) / config.DWELL_SECONDS)
+    if (progress < 1) return { fired: false, progress }
+    this.armed = false
+    return { fired: true, progress }
+  }
+}
+
+/** Nariz = cursor. Olho esq. = clique (segurar = arrastar). Olho dir. = clique direito. Sobrancelhas = copiar. Olho dir. + boca aberta = colar. */
 export class FaceController {
   status = 'Aguardando'
   paused = false
   gesture: Gesture | null = null
   progress = 0
   private filter = new OneEuroFilter(config.FACE_FILTER_MIN_CUTOFF, config.FACE_FILTER_BETA)
+  /** Clique por permanência ligado. */
+  dwell = false
   private center: Point = [0.5, 0.5]
+  private centered = false
+  private samples: { nose: Point; time: number }[] = []
+  private waitingSince: number | null = null
+  private lostSince: number | null = null
+  private shutSince: number | null = null
+  private cursor: Point = [0.5, 0.5]
+  private dwellClick = new Dwell()
   private lastNose: Point = [0.5, 0.5]
   private leftEye = new Eye()
   private rightEye = new Eye()
@@ -94,6 +155,10 @@ export class FaceController {
   private releaseStart: number | null = null
   private browActive = false
   private copyGesture = new HoldGesture(config.GESTURE_HOLD_SECONDS)
+  private jawOpen = false
+  private pasteGesture = new HoldGesture(config.FACE_PASTE_HOLD_SECONDS)
+  private rightCancelled = false // a boca abriu: esta piscada direita não clica
+  private restoreEyes: (() => void)[] = []
   private pointer: Pointer
   private calibration: EyeCalibration | null = null
   calibrationPhase: Phase | null = null
@@ -107,8 +172,16 @@ export class FaceController {
   startCalibration() {
     this.releaseDrag()
     this.leftStart = this.rightStart = null
+    this.pasteGesture.update(false, 0, false)
+    if (!this.calibration) this.restoreEyes = [this.leftEye.snapshot(), this.rightEye.snapshot()]
     this.calibration = new EyeCalibration()
     this.calibrationPhase = 'open'
+  }
+
+  cancelCalibration() {
+    if (this.calibration) this.restoreEyes.forEach((restore) => restore())
+    this.calibration = null
+    this.calibrationPhase = null
   }
 
   private applyCalibration(eyes: Calibration | null) {
@@ -130,17 +203,26 @@ export class FaceController {
     }
     this.calibrationResult = this.calibration!.result()
     this.calibration = null
-    this.applyCalibration(this.calibrationResult)
+    if (this.calibrationResult) this.applyCalibration(this.calibrationResult)
+    else this.restoreEyes.forEach((restore) => restore())
+    // Recentraliza no próximo trecho estável, já com a pessoa de frente para a tela.
+    this.centered = false
+    this.samples = []
+    this.waitingSince = null
     this.status = this.calibrationResult ? 'Olhos calibrados' : 'Calibração falhou'
   }
 
   recenter() {
     this.center = this.lastNose
+    this.centered = true
+    this.samples = []
     this.filter.reset()
   }
 
   togglePause() {
     this.paused = !this.paused
+    this.leftStart = this.rightStart = null // uma piscada interrompida não clica ao voltar
+    this.pasteGesture.update(false, 0, false)
     this.releaseDrag()
   }
 
@@ -157,22 +239,38 @@ export class FaceController {
       if (this.dragging && !this.releaseAfterGrace(now)) return
       this.leftStart = this.rightStart = null
       this.leftEye.closed = this.rightEye.closed = false
-      this.browActive = false
+      this.browActive = this.jawOpen = false
+      this.pasteGesture.update(false, now, false)
+      this.dwellClick.reset()
+      this.samples = []
+      this.waitingSince = null
+      this.lostSince ??= now
+      this.shutSince = null
+      if (now - this.lostSince >= config.FACE_CENTER_LOST_SECONDS) this.centered = false
       this.status = 'Sem rosto'
       return
     }
 
+    this.lostSince = null
     this.lastNose = reading.nose
     const leftClosed = this.leftEye.update(reading.blinkLeft)
     const rightClosed = this.rightEye.update(reading.blinkRight)
     this.browActive =
       reading.browRaise > (this.browActive ? config.GESTURE_RELEASE_THRESHOLD : config.GESTURE_ACTIVE_THRESHOLD)
+    this.jawOpen = reading.jawOpen > (this.jawOpen ? config.JAW_CLOSED_THRESHOLD : config.JAW_OPEN_THRESHOLD)
 
     const asymmetry = this.leftEye.level - this.rightEye.level
     const winkLeft = leftClosed && (!rightClosed || asymmetry > config.WINK_ASYMMETRY)
     const winkRight = rightClosed && (!leftClosed || -asymmetry > config.WINK_ASYMMETRY)
     const bothClosed = leftClosed && rightClosed && !(winkLeft || winkRight)
     const forming = winkLeft || winkRight || bothClosed
+
+    this.shutSince = bothClosed && !this.dragging ? (this.shutSince ?? now) : null
+    if (this.shutSince !== null && now - this.shutSince >= config.EYE_STUCK_SECONDS) {
+      this.leftEye.relearn()
+      this.rightEye.relearn()
+      this.shutSince = null
+    }
 
     if (this.paused) {
       this.status = 'Pausado'
@@ -182,22 +280,64 @@ export class FaceController {
     if (!forming && !this.browActive) this.gesture = 'move'
 
     // O cursor congela enquanto uma piscada ou expressão se forma, para não deslocar o alvo.
-    if (this.dragging || !(forming || this.browActive)) this.moveCursor(reading.nose, now)
+    const still = !(forming || this.browActive)
+    if (!this.centered) {
+      this.waitingSince ??= now
+      // Passada a espera máxima, centraliza mesmo com os olhos lidos como fechados.
+      if (still || now - this.waitingSince >= config.FACE_CENTER_MAX_WAIT_SECONDS) this.findCenter(reading.nose, now)
+    }
+    if (!this.centered) this.status = 'Centralizando'
+    else if (this.dragging || still) this.moveCursor(reading.nose, now)
 
     this.handleLeft(winkLeft, leftClosed, bothClosed, now)
     this.handleRight(winkRight, rightClosed, bothClosed, now)
     this.handleCopy(forming || this.dragging, now)
+    this.handlePaste(winkRight, rightClosed, now)
+    this.handleDwell(still && this.centered && !this.dragging, now)
   }
 
   shutdown() {
     this.releaseDrag()
   }
 
+  /** Centraliza no primeiro trecho estável; se a pessoa não parar, usa a média depois de um tempo. */
+  private findCenter(nose: Point, now: number) {
+    this.samples.push({ nose, time: now })
+    const stable = (point: Point) => Math.hypot(point[0] - nose[0], point[1] - nose[1]) <= config.FACE_CENTER_SPREAD
+    let first = this.samples.length - 1
+    while (first > 0 && stable(this.samples[first - 1].nose)) first--
+    const recent = this.samples.slice(first)
+    const settled = now - recent[0].time >= config.FACE_CENTER_SETTLE_SECONDS
+    if (!settled && now - this.waitingSince! < config.FACE_CENTER_MAX_WAIT_SECONDS) return
+    const mean = (axis: 0 | 1) => recent.reduce((sum, sample) => sum + sample.nose[axis], 0) / recent.length
+    this.center = [mean(0), mean(1)]
+    this.centered = true
+    this.samples = []
+    this.waitingSince = null
+    this.filter.reset()
+    this.dwellClick.disarm() // não clica sozinho no centro
+  }
+
+  private handleDwell(active: boolean, now: number) {
+    if (!this.dwell || !active) return this.dwellClick.reset()
+    const { fired, progress } = this.dwellClick.update(this.cursor, now)
+    if (fired) {
+      this.pointer.click()
+      this.status = 'Clique'
+      this.gesture = 'click'
+    } else if (progress > 0.15) {
+      this.status = 'Parado para clicar'
+      this.gesture = 'click'
+      this.progress = progress
+    }
+  }
+
   private moveCursor(nose: Point, now: number) {
     const x = clamp01((nose[0] - this.center[0]) / config.FACE_WINDOW_WIDTH + 0.5)
     const y = clamp01((nose[1] - this.center[1]) / config.FACE_WINDOW_HEIGHT + 0.5)
     const [fx, fy] = this.filter.update(x, y, now)
-    this.pointer.move(clamp01(fx), clamp01(fy))
+    this.cursor = [clamp01(fx), clamp01(fy)]
+    this.pointer.move(...this.cursor)
   }
 
   private handleLeft(winking: boolean, closed: boolean, bothClosed: boolean, now: number) {
@@ -226,6 +366,7 @@ export class FaceController {
     }
     if (this.leftStart !== null && !closed && now - this.leftStart >= config.WINK_MIN_SECONDS_LEFT) {
       this.pointer.click()
+      this.dwellClick.disarm()
       this.status = 'Clique'
       this.gesture = 'click'
     }
@@ -234,6 +375,13 @@ export class FaceController {
 
   private handleRight(winking: boolean, closed: boolean, bothClosed: boolean, now: number) {
     if (bothClosed) this.rightStart = null
+    // Boca aberta com o olho direito é o gesto de colar, em qualquer ordem: nunca vira clique direito.
+    if (this.jawOpen && (closed || this.rightStart !== null)) this.rightCancelled = true
+    if (this.rightCancelled) {
+      this.rightStart = null
+      this.rightCancelled = closed
+      return
+    }
     if (winking) {
       this.rightStart ??= now
       this.status = 'Olho direito'
@@ -259,6 +407,22 @@ export class FaceController {
       this.status = 'Sobrancelhas'
       this.gesture = 'copy'
       this.progress = this.copyGesture.progress(now)
+    }
+  }
+
+  private handlePaste(winking: boolean, closed: boolean, now: number) {
+    const active = winking && this.jawOpen && !this.dragging
+    // Só rearma quando o olho abre ou a boca fecha; o outro olho apertar junto não conta.
+    if (this.pasteGesture.update(active, now, !closed || !this.jawOpen)) {
+      this.pointer.paste()
+      this.dwellClick.disarm()
+      this.status = 'Colar'
+      this.gesture = 'paste'
+      this.progress = 1
+    } else if (active) {
+      this.status = 'Olho direito e boca'
+      this.gesture = 'paste'
+      this.progress = this.pasteGesture.progress(now)
     }
   }
 

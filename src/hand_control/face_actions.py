@@ -1,5 +1,6 @@
 """Converte leituras do rosto em ações de mouse: nariz move, piscar um olho clica."""
 
+import math
 import time
 import winsound
 
@@ -41,13 +42,26 @@ class _Eye:
         self.closed = False
         self.shut = config.EYE_DEFAULT_SHUT  # pontuação do olho fechado
         self.level = 0.0  # fechamento relativo à linha de base: 0 = aberto, 1 = fechado total
+        self.score = 0.0
+        self._previous = None  # referência anterior a um reaprendizado
+
+    def relearn(self):
+        """A leitura atual passa a ser a de olho aberto, até o olho voltar à faixa de antes."""
+        if self._previous is None:
+            self._previous = self.baseline
+        self.baseline = min(self.score, config.EYE_BASELINE_MAX, self.shut - config.EYE_MIN_SPAN)
+        self.closed = False
 
     def calibrate(self, opened, shut):
+        self._previous = None
         self.baseline = min(opened, config.EYE_BASELINE_MAX)
         self.shut = shut
         self.closed = False
 
     def update(self, score):
+        self.score = score
+        if self._previous is not None and score <= self._previous + config.EYE_MIN_SPAN:
+            self.baseline, self._previous = self._previous, None
         if self.baseline is None:
             self.baseline = min(score, config.EYE_BASELINE_MAX)
         span = max(self.shut - self.baseline, config.EYE_MIN_SPAN)
@@ -71,6 +85,11 @@ class FaceController:
         self._filter = OneEuroFilter(config.FACE_FILTER_MIN_CUTOFF, config.FACE_FILTER_BETA)
         self._center = (0.5, 0.5)
         self._last_nose = (0.5, 0.5)
+        self._centered = False
+        self._center_samples = []  # (nariz, instante)
+        self._waiting_since = None
+        self._lost_since = None
+        self._shut_since = None
         self._cursor = (self._screen_width / 2, self._screen_height / 2)
 
         self.left_eye = _Eye()
@@ -100,10 +119,13 @@ class FaceController:
     def recenter(self):
         """Define a posição atual do nariz como o centro da tela."""
         self._center = self._last_nose
+        self._centered = True
+        self._center_samples = []
         self._filter.reset()
 
     def toggle_pause(self):
         self.paused = not self.paused
+        self._left_start = self._right_start = None  # uma piscada interrompida não clica ao voltar
         self._release_drag()
         winsound.Beep(500 if self.paused else 1000, 80)
 
@@ -125,9 +147,18 @@ class FaceController:
             self._left_start = self._right_start = None
             self._left_closed = self._right_closed = self.left_eye.closed = self.right_eye.closed = False
             self._brow_active = self._jaw_open = self._right_cancelled = False
+            self._center_samples = []
+            self._waiting_since = None
+            now = time.time()
+            self._shut_since = None
+            if self._lost_since is None:
+                self._lost_since = now
+            if now - self._lost_since >= config.FACE_CENTER_LOST_SECONDS:
+                self._centered = False
             self.status = "SEM ROSTO"
             return
 
+        self._lost_since = None
         self._last_nose = reading.nose
         self._left_closed = self.left_eye.update(reading.blink_left)
         self._right_closed = self.right_eye.update(reading.blink_right)
@@ -143,6 +174,16 @@ class FaceController:
         wink_right = self._right_closed and (not self._left_closed or -asymmetry > config.WINK_ASYMMETRY)
         both_closed = self._left_closed and self._right_closed and not (wink_left or wink_right)
 
+        if both_closed and not self._dragging:
+            if self._shut_since is None:
+                self._shut_since = now
+            elif now - self._shut_since >= config.EYE_STUCK_SECONDS:
+                self.left_eye.relearn()
+                self.right_eye.relearn()
+                self._shut_since = None
+        else:
+            self._shut_since = None
+
         if self.paused:
             self.status = "DESATIVADO"
             return
@@ -151,7 +192,16 @@ class FaceController:
 
         expression_active = self._brow_active
         # O cursor congela enquanto uma piscada ou expressão se forma, para não deslocar o alvo.
-        if self._dragging or not (wink_left or wink_right or both_closed or expression_active):
+        still = not (wink_left or wink_right or both_closed or expression_active)
+        if not self._centered:
+            if self._waiting_since is None:
+                self._waiting_since = now
+            # Passada a espera máxima, centraliza mesmo com os olhos lidos como fechados.
+            if still or now - self._waiting_since >= config.FACE_CENTER_MAX_WAIT_SECONDS:
+                self._find_center(reading.nose, now)
+        if not self._centered:
+            self.status = "CENTRALIZANDO"
+        elif self._dragging or still:
             self._move_cursor(reading.nose)
 
         self._handle_left(wink_left, both_closed, now)
@@ -208,6 +258,23 @@ class FaceController:
             self.status = "DITADO ALTERNADO"
             if self._on_voice_toggle:
                 self._on_voice_toggle()
+
+    def _find_center(self, nose, now):
+        """Centraliza no primeiro trecho estável; se a pessoa não parar, usa a média depois de um tempo."""
+        samples = self._center_samples
+        samples.append((nose, now))
+        first = len(samples) - 1
+        while first > 0 and math.dist(samples[first - 1][0], nose) <= config.FACE_CENTER_SPREAD:
+            first -= 1
+        recent = samples[first:]
+        settled = now - recent[0][1] >= config.FACE_CENTER_SETTLE_SECONDS
+        if not settled and now - self._waiting_since < config.FACE_CENTER_MAX_WAIT_SECONDS:
+            return
+        self._center = tuple(sum(point[axis] for point, _ in recent) / len(recent) for axis in (0, 1))
+        self._centered = True
+        self._center_samples = []
+        self._waiting_since = None
+        self._filter.reset()
 
     def _move_cursor(self, nose):
         dx = (nose[0] - self._center[0]) / (config.FACE_WINDOW_WIDTH / 2)

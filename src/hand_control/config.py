@@ -18,7 +18,22 @@ MIN_DETECTION_CONFIDENCE = 0.7
 # Fator de suavização exponencial (EMA) da posição do cursor: 0 = travado, 1 = sem suavização.
 CURSOR_SMOOTHING_ALPHA = 0.4
 
+# Parte central do quadro que cobre a tela inteira, para alcançar as bordas sem a mão sair da imagem.
+HAND_AREA_LEFT = 0.18
+HAND_AREA_RIGHT = 0.82
+HAND_AREA_TOP = 0.12
+HAND_AREA_BOTTOM = 0.68
+
 # --- Clique / arrastar (polegar recolhido para o centro da mão) ---
+# Polegar: distância da ponta à base do indicador, em frações da palma (pulso à base do dedo médio).
+# Abre acima de OPEN e recolhe abaixo de CLOSED; o clique só vale depois de ver o polegar aberto por ARM segundos.
+THUMB_OPEN_RATIO = 0.6
+THUMB_CLOSED_RATIO = 0.45
+THUMB_ARM_SECONDS = 0.15
+# Recolhida mais curta que isso é falha de um quadro, não clique.
+PINCH_MIN_SECONDS = 0.06
+# Fechar o punho logo depois de o arraste começar cancela o arraste: era um punho feito devagar.
+FIST_CANCEL_SECONDS = 0.6
 # Recolhido e solto rápido = clique. Segurar recolhido além do tempo abaixo = drag.
 DRAG_HOLD_SECONDS = 0.35
 
@@ -26,9 +41,9 @@ DRAG_HOLD_SECONDS = 0.35
 DRAG_RELEASE_SECONDS = 0.2
 
 # --- Copiar / colar (mão fechada / mão aberta sustentadas) ---
-# Dispara uma vez por gesto sustentado; só re-arma quando a mão volta a um
-# estado neutro (nem punho fechado, nem palma totalmente aberta).
-COPY_PASTE_HOLD_SECONDS = 0.4
+# Dispara uma vez por gesto sustentado; só re-arma quando a mão sai da pose.
+COPY_HOLD_SECONDS = 0.6
+PASTE_HOLD_SECONDS = 1.0
 
 # --- Detecção de rosto (MediaPipe Tasks — FaceLandmarker) ---
 FACE_LANDMARKER_MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "face_landmarker.task"
@@ -45,6 +60,12 @@ FACE_WINDOW_HEIGHT = 0.20
 # Filtro One Euro: min_cutoff menor = mais firme parado; beta maior = menos atraso em movimento rápido.
 FACE_FILTER_MIN_CUTOFF = 1.2
 FACE_FILTER_BETA = 12.0
+# Centro automático: o nariz precisa ficar parado (dentro do espalhamento) por SETTLE segundos;
+# depois de MAX_WAIT usa a média mesmo com movimento. Ausência de LOST segundos pede um novo centro.
+FACE_CENTER_SETTLE_SECONDS = 0.5
+FACE_CENTER_SPREAD = 0.03
+FACE_CENTER_MAX_WAIT_SECONDS = 2.5
+FACE_CENTER_LOST_SECONDS = 2.0
 
 # --- Cliques por piscada (um olho só) ---
 # Pontuação de blendshape (0 = aberto, 1 = fechado). Olhos menores/puxados já leem acima de 0 abertos,
@@ -55,6 +76,8 @@ EYE_CLOSED_RATIO = 0.4
 EYE_OPEN_RATIO = 0.25
 # Pontuação de olho fechado presumida sem calibração.
 EYE_DEFAULT_SHUT = 0.75
+# Dois olhos "fechados" por tanto tempo é a referência que ficou errada (olhar para baixo): ela é reaprendida.
+EYE_STUCK_SECONDS = 3.0
 # Menor diferença entre aberto e fechado para a calibração valer.
 EYE_MIN_SPAN = 0.1
 # Calibração: duração de cada fase (abertos, depois fechados) e tempo de reação descartado no início dela.

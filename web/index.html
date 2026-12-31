@@ -28,9 +28,16 @@
       </fieldset>
       <p class="state"><span class="sr-only">Estado: </span><strong id="status" role="status">Câmera desligada</strong></p>
       <div class="actions">
-        <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
-        <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
+        <button id="challenge" class="highlight" type="button" disabled>Desafio 30 s</button>
         <button id="stop" type="button">Desligar <kbd>Esc</kbd></button>
+        <button id="calibrate" class="face-only" type="button" disabled><span>Calibrar olhos</span> <kbd>K</kbd></button>
+        <button id="more" type="button" aria-expanded="false" aria-controls="more-actions">Mais</button>
+        <div id="more-actions" class="secondary">
+          <button id="present" type="button" disabled>Apresentar</button>
+          <button id="redo-tutorial" type="button" disabled>Tutorial</button>
+          <button id="recenter" class="face-only" type="button" disabled>Recentralizar <kbd>C</kbd></button>
+          <button id="pause" class="face-only" type="button" aria-pressed="false" disabled>Pausar <kbd>P</kbd></button>
+        </div>
       </div>
       <a class="repo" href="https://github.com/Dnaka27/Computer_vision-Hand_control">Versão desktop no GitHub</a>
       <nav class="links" aria-label="Contato">
@@ -46,12 +53,26 @@
 
         <div class="intro">
           <h2><span class="face-only">Mova o cursor com o rosto</span><span class="hand-only">Mova o cursor com a mão</span></h2>
-          <p>O vídeo é processado no seu navegador e não é enviado a nenhum servidor.</p>
-          <button id="start" class="primary" type="button">Ligar câmera</button>
+          <p class="lead"><span class="face-only">Um cursor de demonstração que você move com a cabeça e clica piscando.</span><span class="hand-only">Um cursor de demonstração que você move com o indicador e clica com o polegar.</span> Não mexe no seu mouse.</p>
+          <p class="privacy">O vídeo é processado no seu aparelho e não é enviado a nenhum servidor.</p>
+          <div id="inapp" class="notice" hidden><p></p></div>
           <p id="error" role="alert"></p>
+          <button id="copy-link" type="button" hidden>Copiar link</button>
+          <button id="start" class="primary" type="button">Ligar câmera</button>
+          <div id="loading" hidden>
+            <progress id="progress" max="1" aria-label="Carregamento"></progress>
+            <p id="progress-label"></p>
+          </div>
         </div>
 
-        <div id="calibration" role="alert" hidden><h2></h2><p></p></div>
+        <div id="calibration" role="alert" hidden>
+          <div id="calibration-demo" class="demo" aria-hidden="true"></div>
+          <h2></h2>
+          <p></p>
+          <progress id="calibration-time" max="1" aria-label="Tempo desta etapa"></progress>
+          <strong id="calibration-count"></strong>
+        </div>
+        <div id="flash" aria-hidden="true"></div>
 
         <div class="game">
           <p id="log" role="status"></p>
@@ -60,8 +81,32 @@
           <div id="piece">Objeto</div>
           <div id="drop">Destino</div>
           <div id="source">Olá, visão computacional</div>
-          <div id="paste" class="hand-only">Cole aqui</div>
+          <div id="paste">Cole aqui</div>
           <div id="cursor" aria-hidden="true"></div>
+        </div>
+        <p id="away" role="status" hidden></p>
+
+        <div id="challenge-hud" hidden>
+          <strong id="challenge-time"></strong>
+          <span>Alvos <b id="challenge-hits">0</b></span>
+          <span>Precisão <b id="challenge-accuracy">0%</b></span>
+          <button id="challenge-quit" type="button">Sair</button>
+        </div>
+        <p id="countdown" role="status" hidden></p>
+        <div id="tutorial" role="region" aria-label="Tutorial" hidden>
+          <div id="tutorial-demo" class="demo" aria-hidden="true"></div>
+          <div class="tutorial-copy">
+            <p id="tutorial-count"></p>
+            <h2 id="tutorial-title"></h2>
+            <p id="tutorial-text"></p>
+            <p id="tutorial-feedback" role="status"></p>
+          </div>
+          <div class="tutorial-actions">
+            <button id="tutorial-primary" class="primary" type="button"></button>
+            <button id="tutorial-alt" type="button"></button>
+            <button id="tutorial-next" type="button">Pular gesto</button>
+            <button id="tutorial-skip" type="button">Pular tutorial</button>
+          </div>
         </div>
       </section>
 
@@ -72,32 +117,35 @@
           <p>A imagem da câmera aparece aqui</p>
         </div>
 
-        <p id="stats"></p>
-
-        <section class="eyes face-only">
-          <h2>Sinal dos olhos</h2>
-          <button id="calibrate" type="button" disabled>Calibrar <kbd>K</kbd></button>
-          <p>Esquerdo <span id="eye-left-value">sem sinal</span></p>
-          <canvas id="eye-left" width="300" height="44" aria-hidden="true"></canvas>
-          <p>Direito <span id="eye-right-value">sem sinal</span></p>
-          <canvas id="eye-right" width="300" height="44" aria-hidden="true"></canvas>
-        </section>
+        <details class="settings">
+          <summary>Ajustes <span id="settings-summary"></span></summary>
+          <div class="eyes face-only">
+            <h2>Sinal dos olhos</h2>
+            <label class="toggle"><input id="dwell" type="checkbox" /> Clique por permanência</label>
+            <p>Esquerdo <span id="eye-left-value">sem sinal</span></p>
+            <canvas id="eye-left" width="300" height="44" aria-hidden="true"></canvas>
+            <p>Direito <span id="eye-right-value">sem sinal</span></p>
+            <canvas id="eye-right" width="300" height="44" aria-hidden="true"></canvas>
+          </div>
+          <p id="stats">Desempenho: sem sinal</p>
+        </details>
 
         <details class="guide">
           <summary>Gestos</summary>
           <ul class="face-only">
             <li data-gesture="move"><b>Mover o nariz</b><span>Move o cursor</span></li>
-            <li data-gesture="click"><b>Piscar o olho esquerdo</b><span>Clique</span></li>
+            <li data-gesture="click"><b>Fechar o olho esquerdo por meio segundo</b><span>Clique</span></li>
             <li data-gesture="drag"><b>Manter o esquerdo fechado</b><span>Arrastar</span></li>
-            <li data-gesture="right"><b>Piscar o olho direito</b><span>Clique direito</span></li>
+            <li data-gesture="right"><b>Fechar o olho direito por meio segundo</b><span>Clique direito</span></li>
             <li data-gesture="copy"><b>Levantar as sobrancelhas</b><span>Copiar</span></li>
+            <li data-gesture="paste"><b>Fechar o olho direito com a boca aberta</b><span>Colar</span></li>
           </ul>
           <ul class="hand-only">
             <li data-gesture="move"><b>Mover o indicador</b><span>Move o cursor</span></li>
-            <li data-gesture="click"><b>Recolher o polegar e soltar</b><span>Clique</span></li>
+            <li data-gesture="click"><b>Abrir o polegar, recolher e soltar</b><span>Clique</span></li>
             <li data-gesture="drag"><b>Manter o polegar recolhido</b><span>Arrastar</span></li>
-            <li data-gesture="copy"><b>Fechar a mão</b><span>Copiar</span></li>
-            <li data-gesture="paste"><b>Abrir a palma</b><span>Colar</span></li>
+            <li data-gesture="copy"><b>Fechar a mão por um instante</b><span>Copiar</span></li>
+            <li data-gesture="paste"><b>Segurar a mão aberta por 1 s</b><span>Colar</span></li>
           </ul>
         </details>
 
@@ -108,11 +156,25 @@
             <li data-task="right" class="face-only">Clique direito no alvo âmbar</li>
             <li data-task="drag">Arrastar o objeto até o destino</li>
             <li data-task="copy">Selecionar e copiar o texto</li>
-            <li data-task="paste" class="hand-only">Colar o texto</li>
+            <li data-task="paste">Colar o texto</li>
           </ol>
         </details>
       </aside>
     </main>
+    <div id="result" role="dialog" aria-label="Resultado do desafio" hidden>
+      <img id="result-card" alt="" />
+      <p id="save-hint">Para salvar, você também pode segurar o dedo sobre a imagem.</p>
+      <div>
+        <button id="share" class="primary" type="button">Compartilhar</button>
+        <button id="download" type="button">Baixar imagem</button>
+        <button id="again" type="button">Jogar de novo</button>
+        <button id="result-close" type="button">Fechar</button>
+      </div>
+    </div>
+    <div id="presentation">
+      <p id="caption" role="status"></p>
+      <button id="exit-present" type="button">Sair da apresentação <kbd>Esc</kbd></button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
