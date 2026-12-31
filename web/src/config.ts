@@ -36,17 +36,13 @@ export const FACE_CENTER_SPREAD = 0.03
 export const FACE_CENTER_MAX_WAIT_SECONDS = 2.5
 export const FACE_CENTER_LOST_SECONDS = 2
 
-export const EYE_CLOSED_RATIO = 0.4
-export const EYE_OPEN_RATIO = 0.25
-export const EYE_DEFAULT_SHUT = 0.75
-// Dois olhos "fechados" por tanto tempo é a referência que ficou errada (olhar para baixo): ela é reaprendida.
-export const EYE_STUCK_SECONDS = 3
+// Limiares fixos (fecha acima de 0,55 e reabre abaixo de 0,35); só a calibração manual muda a faixa de cada olho.
+export const EYE_CLOSED_RATIO = 0.55
+export const EYE_OPEN_RATIO = 0.35
 export const EYE_MIN_SPAN = 0.1
 export const CALIBRATION_SECONDS = 3
 export const CALIBRATION_SETTLE_SECONDS = 1
 export const CALIBRATION_MIN_SAMPLES = 10
-export const EYE_BASELINE_ADAPT = 0.01
-export const EYE_BASELINE_MAX = 0.6
 export const WINK_MIN_SECONDS_LEFT = 0.25
 export const WINK_MIN_SECONDS_RIGHT = 0.35
 export const WINK_ASYMMETRY = 0.25

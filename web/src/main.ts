@@ -4,6 +4,7 @@ import { createChallenge } from './challenge.ts'
 import * as config from './config.ts'
 import { DEMOS } from './demos.ts'
 import { FaceController } from './face.ts'
+import { onVideoFrames } from './frames.ts'
 import { HandController, INDEX_FINGER_TIP } from './hand.ts'
 import { initLanguage, localized, t, toggleLanguage, type TextKey } from './i18n.ts'
 import { loadAssets } from './load.ts'
@@ -64,15 +65,14 @@ const cursor = $('#cursor')
 const signals = ['left', 'right'].map((side) => createSignal($<HTMLCanvasElement>(`#eye-${side}`), $(`#eye-${side}-value`)))
 const calibrateButton = $<HTMLButtonElement>('#calibrate')
 const stats = $('#stats')
-const CALIBRATION_KEY = 'hand-control.eyes'
+const CALIBRATION_KEY = 'hand-control.eyes.v2' // v2: descarta as calibrações feitas com os limiares antigos
 const DWELL_KEY = 'hand-control.dwell'
 
 let mode: Mode = 'face'
 let state: State = 'off'
 let session: Session | null = null
 let stream: MediaStream | null = null
-let loop = 0
-let lastFrame = -1
+let stopFrames: (() => void) | null = null
 let generation = 0 // invalida um start() que ficou para trás
 let litRow: HTMLElement | null = null
 let litAt = 0
@@ -352,9 +352,7 @@ function showFeedback({ status: text, gesture, progress, eyes, calibration }: Fr
 }
 
 function tick() {
-  loop = requestAnimationFrame(tick)
-  if (!session || video.readyState < 2 || video.currentTime === lastFrame) return
-  lastFrame = video.currentTime
+  if (!session || video.readyState < 2) return
   // No celular a câmera entrega o quadro em pé, e girar o aparelho troca a proporção.
   if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
     canvas.width = video.videoWidth
@@ -413,7 +411,8 @@ function stop(message: TextKey = 'state.off') {
   $('#stage').classList.remove('calibrating')
   loading?.abort()
   loading = null
-  cancelAnimationFrame(loop)
+  stopFrames?.()
+  stopFrames = null
   session?.close()
   session = null
   stream?.getTracks().forEach((track) => track.stop())
@@ -515,7 +514,7 @@ async function start() {
     playground.reset()
     playground.setRightTargets(mode === 'face' && !dwellEnabled())
     if (!tutorial.seen(mode)) tutorial.start(mode)
-    tick()
+    stopFrames = onVideoFrames(video, tick)
   } catch (error) {
     if (current !== generation) return
     console.error(error)

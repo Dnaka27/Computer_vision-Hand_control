@@ -35,42 +35,22 @@ class _HoldGesture:
 
 
 class _Eye:
-    """Estado de um olho com limiares relativos à pontuação do próprio usuário de olho aberto."""
+    """Estado de um olho com limiares fixos entre aberto (0) e fechado (1), ou entre os valores da calibração."""
 
     def __init__(self):
-        self.baseline = None
         self.closed = False
-        self.shut = config.EYE_DEFAULT_SHUT  # pontuação do olho fechado
-        self.level = 0.0  # fechamento relativo à linha de base: 0 = aberto, 1 = fechado total
-        self.score = 0.0
-        self._previous = None  # referência anterior a um reaprendizado
-
-    def relearn(self):
-        """A leitura atual passa a ser a de olho aberto, até o olho voltar à faixa de antes."""
-        if self._previous is None:
-            self._previous = self.baseline
-        self.baseline = min(self.score, config.EYE_BASELINE_MAX, self.shut - config.EYE_MIN_SPAN)
-        self.closed = False
+        self.level = 0.0  # 0 = aberto, 1 = fechado total
+        self._opened = 0.0
+        self._shut = 1.0
 
     def calibrate(self, opened, shut):
-        self._previous = None
-        self.baseline = min(opened, config.EYE_BASELINE_MAX)
-        self.shut = shut
+        self._opened = opened
+        self._shut = shut
         self.closed = False
 
     def update(self, score):
-        self.score = score
-        if self._previous is not None and score <= self._previous + config.EYE_MIN_SPAN:
-            self.baseline, self._previous = self._previous, None
-        if self.baseline is None:
-            self.baseline = min(score, config.EYE_BASELINE_MAX)
-        span = max(self.shut - self.baseline, config.EYE_MIN_SPAN)
-        self.level = max(0.0, min(1.0, (score - self.baseline) / span))
-        ratio = config.EYE_OPEN_RATIO if self.closed else config.EYE_CLOSED_RATIO
-        self.closed = score > self.baseline + span * ratio
-        if not self.closed:
-            self.baseline += config.EYE_BASELINE_ADAPT * (score - self.baseline)
-            self.baseline = min(self.baseline, config.EYE_BASELINE_MAX, self.shut - config.EYE_MIN_SPAN)
+        self.level = max(0.0, min(1.0, (score - self._opened) / (self._shut - self._opened)))
+        self.closed = self.level > (config.EYE_OPEN_RATIO if self.closed else config.EYE_CLOSED_RATIO)
         return self.closed
 
 
@@ -89,7 +69,6 @@ class FaceController:
         self._center_samples = []  # (nariz, instante)
         self._waiting_since = None
         self._lost_since = None
-        self._shut_since = None
         self._cursor = (self._screen_width / 2, self._screen_height / 2)
 
         self.left_eye = _Eye()
@@ -150,7 +129,6 @@ class FaceController:
             self._center_samples = []
             self._waiting_since = None
             now = time.time()
-            self._shut_since = None
             if self._lost_since is None:
                 self._lost_since = now
             if now - self._lost_since >= config.FACE_CENTER_LOST_SECONDS:
@@ -173,16 +151,6 @@ class FaceController:
         wink_left = self._left_closed and (not self._right_closed or asymmetry > config.WINK_ASYMMETRY)
         wink_right = self._right_closed and (not self._left_closed or -asymmetry > config.WINK_ASYMMETRY)
         both_closed = self._left_closed and self._right_closed and not (wink_left or wink_right)
-
-        if both_closed and not self._dragging:
-            if self._shut_since is None:
-                self._shut_since = now
-            elif now - self._shut_since >= config.EYE_STUCK_SECONDS:
-                self.left_eye.relearn()
-                self.right_eye.relearn()
-                self._shut_since = None
-        else:
-            self._shut_since = None
 
         if self.paused:
             self.status = "DESATIVADO"

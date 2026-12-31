@@ -1,5 +1,6 @@
 import { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision'
 import * as config from './config.ts'
+import { createDetector } from './delegate.ts'
 import type { FaceReading } from './face.ts'
 import type { Landmark } from './room.ts'
 import { fileset } from './load.ts'
@@ -16,20 +17,22 @@ export interface Reader<T> {
 }
 
 export async function createFaceReader(model: Uint8Array): Promise<Reader<FaceReading>> {
-  const landmarker = await FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetBuffer: model },
-    runningMode: 'VIDEO',
-    numFaces: 1,
-    minFaceDetectionConfidence: config.MIN_FACE_DETECTION_CONFIDENCE,
-    outputFaceBlendshapes: true,
-  })
+  const detector = await createDetector((delegate) =>
+    FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetBuffer: model, delegate },
+      runningMode: 'VIDEO',
+      numFaces: 1,
+      minFaceDetectionConfidence: config.MIN_FACE_DETECTION_CONFIDENCE,
+      outputFaceBlendshapes: true,
+    }),
+  )
   const reader: Reader<FaceReading> = {
     mesh: null,
     read(frame, timestampMs) {
-      const result = landmarker.detectForVideo(frame, timestampMs)
-      reader.mesh = result.faceLandmarks[0] ?? null
-      const nose = result.faceLandmarks[0]?.[NOSE_TIP]
-      if (!nose) return null
+      const result = detector.detect(frame, timestampMs)
+      reader.mesh = result?.faceLandmarks[0] ?? null
+      const nose = result?.faceLandmarks[0]?.[NOSE_TIP]
+      if (!result || !nose) return null
       const scores = Object.fromEntries(result.faceBlendshapes[0].categories.map((c) => [c.categoryName, c.score]))
       return {
         nose: [nose.x, nose.y],
@@ -40,27 +43,29 @@ export async function createFaceReader(model: Uint8Array): Promise<Reader<FaceRe
         jawOpen: scores.jawOpen,
       }
     },
-    close: () => landmarker.close(),
+    close: () => detector.close(),
   }
   return reader
 }
 
 /** Landmarks da mão em pixels do quadro. */
 export async function createHandReader(model: Uint8Array): Promise<Reader<Point[]>> {
-  const landmarker = await HandLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetBuffer: model },
-    runningMode: 'VIDEO',
-    numHands: 1,
-    minHandDetectionConfidence: config.MIN_HAND_DETECTION_CONFIDENCE,
-  })
+  const detector = await createDetector((delegate) =>
+    HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetBuffer: model, delegate },
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: config.MIN_HAND_DETECTION_CONFIDENCE,
+    }),
+  )
   const reader: Reader<Point[]> = {
     mesh: null,
     read(frame, timestampMs) {
-      const hand = landmarker.detectForVideo(frame, timestampMs).landmarks[0]
+      const hand = detector.detect(frame, timestampMs)?.landmarks[0]
       reader.mesh = hand ?? null
       return hand ? hand.map((p): Point => [p.x * frame.width, p.y * frame.height]) : null
     },
-    close: () => landmarker.close(),
+    close: () => detector.close(),
   }
   return reader
 }
