@@ -1,4 +1,5 @@
 /** Desafio de 30 segundos: alvos em sequência, precisão e um cartão de resultado gerado no navegador. */
+import { localized, onLanguage, t } from './i18n.ts'
 import type { PlayEvent, Playground } from './playground.ts'
 
 export interface Result {
@@ -8,11 +9,11 @@ export interface Result {
 }
 
 const SECONDS = 30
-const SITE = 'hand-control-mu.vercel.app'
-const FONT = "'IBM Plex Sans Variable', system-ui, sans-serif"
+export const SITE = 'hand-control-mu.vercel.app'
+export const FONT = "'IBM Plex Sans Variable', system-ui, sans-serif"
 
 export const accuracy = ({ hits, misses }: Result) => (hits + misses ? Math.round((100 * hits) / (hits + misses)) : 0)
-export const perTarget = ({ hits }: Result) => (hits ? `${(SECONDS / hits).toFixed(1).replace('.', ',')} s` : 'sem acertos')
+export const perTarget = ({ hits }: Result) => (hits ? t('card.seconds', SECONDS / hits) : t('card.noHits'))
 
 /** Cartão quadrado para publicar. Só desenho e números: nada da câmera. */
 export function drawCard(canvas: HTMLCanvasElement, result: Result) {
@@ -52,15 +53,15 @@ export function drawCard(canvas: HTMLCanvasElement, result: Result) {
     context.fillText(value, x, y)
   }
   text('Hand Control', 190, 46, '#e6ebf2', 600)
-  text(`Desafio de ${SECONDS} segundos, só com ${result.mode === 'face' ? 'o rosto' : 'a mão'}`, 248, 34, '#9aa8bb')
+  text(t('card.title', SECONDS, result.mode), 248, 34, '#9aa8bb')
   text(String(result.hits), 570, 300, '#86b6ff', 600)
-  text(result.hits === 1 ? 'alvo acertado' : 'alvos acertados', 640, 40)
+  text(t('card.hits', result.hits), 640, 40)
   text(`${accuracy(result)}%`, 780, 64, '#e6ebf2', 600, 340)
-  text('precisão', 825, 30, '#9aa8bb', 500, 340)
+  text(t('card.accuracy'), 825, 30, '#9aa8bb', 500, 340)
   text(perTarget(result), 780, 64, '#e6ebf2', 600, 740)
-  text('por alvo', 825, 30, '#9aa8bb', 500, 740)
-  text(`Tente bater: ${SITE}`, 920, 34, '#e8b86d')
-  text('por Diogo Oike Kanefuku', 965, 26, '#9aa8bb')
+  text(t('card.perTarget'), 825, 30, '#9aa8bb', 500, 740)
+  text(t('card.beat', SITE), 920, 34, '#e8b86d')
+  text(t('card.author'), 965, 26, '#9aa8bb')
 }
 
 interface Options {
@@ -87,7 +88,7 @@ export function createChallenge({ playground, mode, closed }: Options) {
 
   const file = () =>
     new Promise<File>((resolve, reject) =>
-      card.toBlob((blob) => (blob ? resolve(new File([blob], 'hand-control-desafio.png', { type: 'image/png' })) : reject(new Error('Sem imagem'))), 'image/png'),
+      card.toBlob((blob) => (blob ? resolve(new File([blob], t('result.file'), { type: 'image/png' })) : reject(new Error('Sem imagem'))), 'image/png'),
     )
 
   function update() {
@@ -101,15 +102,23 @@ export function createChallenge({ playground, mode, closed }: Options) {
     hud.hidden = count.hidden = panel.hidden = true
   }
 
+  function renderCard() {
+    drawCard(card, result)
+    preview.src = card.toDataURL('image/png')
+  }
+  onLanguage(() => {
+    if (!panel.hidden) renderCard()
+  })
+
   async function finish() {
     stop()
     active = true
     playground.show('none')
     await document.fonts.load(`600 40px ${FONT}`).catch(() => [])
     if (!active) return // fechado enquanto a fonte carregava
-    drawCard(card, result)
-    preview.src = card.toDataURL('image/png')
-    preview.alt = `Resultado: ${result.hits} alvos, ${accuracy(result)}% de precisão, ${perTarget(result)} por alvo`
+    renderCard()
+    localized(preview, () => t('result.alt', result.hits, accuracy(result), perTarget(result)), 'alt')
+    localized(share, () => t('result.share'))
     $('#save-hint').hidden = !matchMedia('(pointer: coarse)').matches
     share.hidden = !navigator.canShare?.({ files: [new File([], 'a.png', { type: 'image/png' })] })
     panel.hidden = false
@@ -160,16 +169,16 @@ export function createChallenge({ playground, mode, closed }: Options) {
   $('#download').addEventListener('click', async () => {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(await file())
-    link.download = 'hand-control-desafio.png'
+    link.download = t('result.file')
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
   })
   share.addEventListener('click', async () => {
     try {
-      await navigator.share({ files: [await file()], text: `Acertei ${result.hits} alvos em ${SECONDS} segundos no Hand Control: https://${SITE}` })
+      await navigator.share({ files: [await file()], text: t('result.shareText', result.hits, SECONDS, `https://${SITE}`) })
     } catch (error) {
       // fechar a folha de compartilhamento não é erro
-      if (!(error instanceof Error && error.name === 'AbortError')) share.textContent = 'Não deu; use Baixar imagem'
+      if (!(error instanceof Error && error.name === 'AbortError')) localized(share, () => t('result.shareFailed'))
     }
   })
 

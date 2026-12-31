@@ -1,4 +1,5 @@
 import * as config from './config.ts'
+import type { TextKey } from './i18n.ts'
 import { clamp01, type Gesture, type Pointer } from './pointer.ts'
 import { ExponentialSmoother, type Point } from './smoothing.ts'
 
@@ -55,11 +56,12 @@ class Pose {
 }
 
 export class HandController {
-  status = 'Aguardando'
+  status: TextKey = 'status.waiting'
   gesture: Gesture | null = null
   progress = 0
   /** true depois de ver o polegar aberto com o indicador esticado: só então recolher vale como clique. */
   ready = false
+  sensitivity = 1
   private smoother = new ExponentialSmoother(config.CURSOR_SMOOTHING_ALPHA)
   private readyStart: number | null = null
   private pinchStart: number | null = null
@@ -86,7 +88,7 @@ export class HandController {
       this.disarm()
       this.fist.update(false, now)
       this.palm.update(false, now)
-      this.status = 'Sem mão'
+      this.status = 'status.noHand'
       return
     }
     const fingers = fingerStates(landmarks)
@@ -98,7 +100,7 @@ export class HandController {
       // Arrastando, só o polegar solta; punho e palma não são avaliados.
       this.move(landmarks, width, height)
       if (!thumbOpen) this.releaseStart = null
-      this.status = thumbOpen && this.releaseAfterGrace(now) ? 'Soltou' : 'Arrastando'
+      this.status = thumbOpen && this.releaseAfterGrace(now) ? 'status.released' : 'status.dragging'
       this.gesture = 'drag'
       this.progress = 1
       return
@@ -111,7 +113,7 @@ export class HandController {
       this.release()
       this.disarm() // sair da pose não pode virar clique
       if (palm) this.move(landmarks, width, height)
-      this.status = fist ? (copied ? 'Copiar' : 'Punho fechado') : pasted ? 'Colar' : 'Palma aberta'
+      this.status = fist ? (copied ? 'status.copy' : 'status.fist') : pasted ? 'status.paste' : 'status.palm'
       this.gesture = fist ? 'copy' : 'paste'
       this.progress = (fist ? this.fist : this.palm).progress(now)
       return
@@ -153,17 +155,17 @@ export class HandController {
         this.dragStart = now
         this.releaseStart = null
       }
-      this.status = this.dragging ? 'Arrastando' : 'Polegar recolhido'
+      this.status = this.dragging ? 'status.dragging' : 'status.thumb'
       this.gesture = this.dragging ? 'drag' : 'click'
       this.progress = clamp01((now - this.pinchStart) / config.DRAG_HOLD_SECONDS)
       return
     }
     if (this.pinchStart !== null && now - this.pinchStart >= config.PINCH_MIN_SECONDS) {
       this.pointer.click()
-      this.status = 'Clique'
+      this.status = 'status.click'
       this.gesture = 'click'
     } else {
-      this.status = 'Movendo'
+      this.status = 'status.moving'
       this.gesture = 'move'
     }
     this.pinchStart = null
@@ -171,9 +173,11 @@ export class HandController {
 
   private move(landmarks: Point[], width: number, height: number) {
     const [x, y] = landmarks[INDEX_FINGER_TIP]
+    // mais sensibilidade = área útil menor, em volta do mesmo centro
+    const along = (value: number, start: number, end: number) => ((value - (start + end) / 2) * this.sensitivity) / (end - start) + 0.5
     const [sx, sy] = this.smoother.update(
-      (x / width - config.HAND_AREA_LEFT) / (config.HAND_AREA_RIGHT - config.HAND_AREA_LEFT),
-      (y / height - config.HAND_AREA_TOP) / (config.HAND_AREA_BOTTOM - config.HAND_AREA_TOP),
+      along(x / width, config.HAND_AREA_LEFT, config.HAND_AREA_RIGHT),
+      along(y / height, config.HAND_AREA_TOP, config.HAND_AREA_BOTTOM),
     )
     this.pointer.move(clamp01(sx), clamp01(sy))
   }

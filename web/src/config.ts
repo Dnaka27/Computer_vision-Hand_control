@@ -52,6 +52,10 @@ export const WINK_MIN_SECONDS_RIGHT = 0.35
 export const WINK_ASYMMETRY = 0.25
 export const WINK_DRAG_SECONDS = 1.1
 
+// Só na web: quanto o cursor anda para o mesmo movimento (1 = janela e área acima). Na mão, abaixo de
+// 0,8 a área útil encostaria na borda do quadro e os cantos ficariam fora de alcance.
+export const SENSITIVITY = { face: { min: 0.6, max: 2 }, hand: { min: 0.8, max: 2 } }
+
 export const GESTURE_ACTIVE_THRESHOLD = 0.5
 export const GESTURE_RELEASE_THRESHOLD = 0.3
 export const GESTURE_HOLD_SECONDS = 0.5

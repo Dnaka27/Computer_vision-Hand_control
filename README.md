@@ -17,14 +17,17 @@ Control your mouse cursor with your hand or with your head and eyes, captured th
 
 ## Web demo
 
-Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScript), driving a virtual cursor inside a test area. Video never leaves the device. The interface is in Portuguese.
+Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScript), driving a virtual cursor inside a test area. Video never leaves the device.
 
+- English and Portuguese, following the browser language, with a PT/EN switch; add `?lang=en` or `?lang=pt` to a link to choose it
 - Guided tutorial, one gesture at a time, including eye calibration
+- Air drawing ("Desenhar" / "Draw"): the drag gesture traces a line, with four colors, undo, clear and save as PNG (drawing and project signature only, never the camera image)
+- Cursor sensitivity per mode, under "Ajustes" / "Settings"
 - Face mode pastes with the right eye closed and the mouth open (held 0.6s). The desktop app uses that gesture for voice typing instead
 - Eye calibration stays one click away (also the `K` key); a cancelled or failed run keeps the previous values
 - Dwell click for people who cannot wink one eye
 - 30 second challenge with a result card to download or share
-- Presentation mode: full screen camera with the tracked points, for screen recording
+- Presentation mode: full screen camera with the tracked points, for screen recording; while drawing, the drawing and the camera side by side
 
 ```bash
 cd web

@@ -1,5 +1,6 @@
 /** Tutorial no palco: um gesto por vez, avançando só quando a pessoa acerta. */
 import { DEMOS, type Demo } from './demos.ts'
+import { localized, t, type TextKey } from './i18n.ts'
 import type { PlayEvent, Playground, Scene } from './playground.ts'
 import { read, write } from './storage.ts'
 
@@ -8,8 +9,8 @@ type Mode = 'face' | 'hand'
 interface Step {
   scene: Scene
   demo: Demo
-  title: string
-  text: string
+  title: TextKey
+  text: TextKey
   done?: PlayEvent
   calibrate?: boolean
 }
@@ -17,30 +18,38 @@ interface Step {
 const MOVE_HOLD_MS = 450
 const CELEBRATE_MS = 900
 
+/** Título e texto de cada passo saem das chaves step.<nome>. */
+type Name = 'point' | 'pinch' | 'hold' | 'fist' | 'palm' | 'move' | 'copy' | 'dwell' | 'paste' | 'calibrate' | 'click' | 'right' | 'drag'
+
+const step = (name: Name, scene: Scene, demo: Demo, done?: PlayEvent): Step => ({
+  scene,
+  demo,
+  title: `step.${name}.title`,
+  text: `step.${name}.text`,
+  done,
+})
+
 function steps(mode: Mode, dwell: boolean): Step[] {
   if (mode === 'hand') {
     return [
-      { scene: 'move', demo: 'point', title: 'Mova o indicador', text: 'Mostre a mão e leve o cursor até o alvo apontando.' },
-      { scene: 'click', demo: 'pinch', title: 'Clique com o polegar', text: 'Aponte com o polegar aberto, em L. Recolha o polegar e abra de novo.', done: 'hit' },
-      { scene: 'drag', demo: 'hold', title: 'Arraste o objeto', text: 'Sobre o objeto, mantenha o polegar recolhido, leve até o destino e abra o polegar.', done: 'dragged' },
-      { scene: 'copy', demo: 'fist', title: 'Selecione e copie', text: 'Clique no texto. Depois feche a mão por um instante.', done: 'copied' },
-      { scene: 'paste', demo: 'palm', title: 'Cole o texto', text: 'Abra a mão, com todos os dedos, e segure por um segundo.', done: 'pasted' },
+      step('point', 'move', 'point'),
+      step('pinch', 'click', 'pinch', 'hit'),
+      step('hold', 'drag', 'hold', 'dragged'),
+      step('fist', 'copy', 'fist', 'copied'),
+      step('palm', 'paste', 'palm', 'pasted'),
     ]
   }
-  const move: Step = { scene: 'move', demo: 'move', title: 'Mova a cabeça', text: 'O nariz é o cursor. Leve até o alvo com movimentos curtos.' }
-  const copy: Step = { scene: 'copy', demo: 'copy', title: 'Selecione e copie', text: 'Clique no texto. Depois levante as sobrancelhas e segure.', done: 'copied' }
-  if (dwell) {
-    return [move, { scene: 'click', demo: 'dwell', title: 'Clique parando', text: 'Deixe o cursor parado sobre o alvo até o anel completar.', done: 'hit' }, copy]
-  }
-  const paste: Step = { scene: 'paste', demo: 'paste', title: 'Cole o texto', text: 'Feche o olho direito, abra a boca e segure por um instante.', done: 'pasted' }
+  const move = step('move', 'move', 'move')
+  const copy = step('copy', 'copy', 'copy', 'copied')
+  if (dwell) return [move, step('dwell', 'click', 'dwell', 'hit'), copy]
   return [
     move,
-    { scene: 'none', demo: 'calibrate', title: 'Calibre os olhos', text: 'São 6 segundos: primeiro olhos abertos, depois fechados. A tela avisa cada troca.', calibrate: true },
-    { scene: 'click', demo: 'click', title: 'Clique com o olho esquerdo', text: 'Sobre o alvo, feche o olho esquerdo por meio segundo e abra. Piscada rápida não conta.', done: 'hit' },
-    { scene: 'right', demo: 'right', title: 'Clique direito', text: 'Sobre o alvo âmbar, feche o olho direito por meio segundo e abra.', done: 'right-hit' },
-    { scene: 'drag', demo: 'drag', title: 'Arraste o objeto', text: 'Sobre o objeto, mantenha o olho esquerdo fechado, leve até o destino e abra.', done: 'dragged' },
+    { ...step('calibrate', 'none', 'calibrate'), calibrate: true },
+    step('click', 'click', 'click', 'hit'),
+    step('right', 'right', 'right', 'right-hit'),
+    step('drag', 'drag', 'drag', 'dragged'),
     copy,
-    paste,
+    step('paste', 'paste', 'paste', 'pasted'),
   ]
 }
 
@@ -71,6 +80,8 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
 
   const key = (which: Mode) => `hand-control.tutorial.${which}`
 
+  const say = (message: TextKey | null) => localized(feedback, () => (message ? t(message) : ''))
+
   function render() {
     clearTimeout(advance)
     advance = 0
@@ -81,15 +92,16 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
     card.classList.remove('success')
     card.dataset.step = step?.calibrate ? 'calibrate' : ''
     $('#tutorial-demo').innerHTML = DEMOS[step?.demo ?? 'done'] // desenhos fixos, sem dados de fora
-    $('#tutorial-count').textContent = step ? `Gesto ${index + 1} de ${list.length}` : 'Tutorial concluído'
-    $('#tutorial-title').textContent = step?.title ?? 'Pronto, é com você'
-    $('#tutorial-text').textContent = step?.text ?? 'Teste a velocidade no desafio ou explore a área livre.'
-    feedback.textContent = ''
+    const [number, total] = [index + 1, list.length]
+    localized($('#tutorial-count'), () => (step ? t('tutorial.count', number, total) : t('tutorial.finished')))
+    localized($('#tutorial-title'), () => t(step?.title ?? 'tutorial.done.title'))
+    localized($('#tutorial-text'), () => t(step?.text ?? 'tutorial.done.text'))
+    say(null)
     primary.hidden = !!step && !step.calibrate
-    primary.textContent = step ? 'Começar calibração' : 'Desafio de 30 s'
+    localized(primary, () => t(step ? 'tutorial.startCalibration' : 'tutorial.challenge'))
     const offerDwell = mode === 'face' && !dwell() && !!step && (!!step.calibrate || step.done === 'hit')
     alternative.hidden = !!step && !offerDwell
-    alternative.textContent = step ? 'Não consigo piscar um olho só' : 'Explorar livre'
+    localized(alternative, () => t(step ? 'tutorial.noWink' : 'tutorial.explore'))
     skipStep.hidden = !step
     skipAll.hidden = !step
   }
@@ -99,10 +111,10 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
     render()
   }
 
-  function succeed(message = 'Isso!') {
+  function succeed(message: TextKey = 'tutorial.success') {
     if (advance) return
     card.classList.add('success')
-    feedback.textContent = message
+    say(message)
     advance = window.setTimeout(next, CELEBRATE_MS)
   }
 
@@ -149,8 +161,8 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
       if (!active) return
       const step = list[index]
       if (event === step?.done) succeed()
-      else if (event === 'select') feedback.textContent = mode === 'face' ? 'Selecionado. Agora as sobrancelhas.' : 'Selecionado. Agora feche a mão.'
-      else if (event === 'miss') feedback.textContent = 'Quase. Leve o cursor para cima do alvo.'
+      else if (event === 'select') say(`tutorial.selected.${mode}`)
+      else if (event === 'miss') say('tutorial.miss')
     },
     /** A cada quadro: o passo de movimento termina quando o cursor para sobre o alvo. */
     frame(now: number) {
@@ -160,9 +172,9 @@ export function createTutorial({ playground, dwell, setDwell, calibrate, finishe
     },
     calibrated(ok: boolean) {
       if (!active || !list[index]?.calibrate) return
-      if (ok) return succeed('Olhos calibrados.')
-      feedback.textContent = 'Não deu para distinguir aberto de fechado. Ilumine o rosto e tente de novo.'
-      primary.textContent = 'Calibrar de novo'
+      if (ok) return succeed('calibration.done')
+      say('tutorial.calibrationFailed')
+      localized(primary, () => t('tutorial.again'))
     },
   }
 }

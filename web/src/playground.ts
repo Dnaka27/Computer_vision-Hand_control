@@ -1,9 +1,11 @@
+import { createDrawing } from './draw.ts'
+import { localized, t, type TextKey } from './i18n.ts'
 import type { Pointer } from './pointer.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 
 /** Quais elementos aparecem: tudo, só o de um passo do tutorial, o desafio ou nada. */
-export type Scene = 'free' | 'move' | 'click' | 'right' | 'drag' | 'copy' | 'paste' | 'challenge' | 'none'
+export type Scene = 'free' | 'move' | 'click' | 'right' | 'drag' | 'copy' | 'paste' | 'challenge' | 'draw' | 'none'
 export type PlayEvent = 'hit' | 'right-hit' | 'miss' | 'select' | 'dragged' | 'copied' | 'pasted'
 
 /** Área de teste: cursor virtual, alvos, peça arrastável e copiar/colar internos (não toca no sistema). */
@@ -18,18 +20,21 @@ export function createPlayground() {
   const paste = $('#paste')
   const log = $('#log')
   const score = $('#score')
-  const pasteHint = paste.textContent!
+  const tools = $('#draw-tools')
+  const toolButtons = [...tools.querySelectorAll('button')]
+  const drawing = createDrawing($<HTMLCanvasElement>('#ink'))
+  let pressed: HTMLButtonElement | undefined // botão do desenho sob o cursor quando o arraste começou
 
   let x = 0
   let y = 0
   let hits = 0
-  let clipboard = ''
+  let copied = false
   let grabbed: { dx: number; dy: number } | null = null
   let scene: Scene = 'free'
   let rightTargets = true // falso no modo mão e no clique por permanência
   let listener: (event: PlayEvent) => void = () => {}
 
-  const say = (message: string) => (log.textContent = message)
+  const say = (message: TextKey) => localized(log, () => t(message))
   const emit = (event: PlayEvent) => listener(event)
   // Conta só as tarefas do modo atual, para o título do roteiro recolhido.
   const countTasks = () => {
@@ -51,11 +56,15 @@ export function createPlayground() {
     return px >= box.left - margin && px <= box.right + margin && py >= box.top - margin && py <= box.bottom + margin
   }
 
+  // Margem pequena: o cursor por gestos é menos preciso que o mouse.
+  const toolAt = () => toolButtons.find((button) => !button.disabled && isOver(button)) ?? toolButtons.find((button) => !button.disabled && isOver(button, 4))
+
   const between = (min: number, max: number) => min + Math.random() * (max - min)
   const placeTarget = () => {
     const right = scene === 'right' || (scene === 'free' && rightTargets && hits % 3 === 2)
     target.dataset.button = right ? 'right' : 'left'
-    target.textContent = scene === 'move' ? 'Aqui' : right ? 'Direito' : 'Clique'
+    const label: TextKey = scene === 'move' ? 'target.here' : right ? 'target.right' : 'target.click'
+    localized(target, () => t(label))
     // No tutorial o cartão ocupa o alto do palco; o alvo fica embaixo, longe do centro onde o cursor nasce.
     const left = scene === 'free' || scene === 'challenge' ? between(8, 70) : Math.random() < 0.5 ? between(8, 18) : between(60, 70)
     const top = scene === 'free' ? between(16, 32) : scene === 'challenge' ? between(18, 70) : between(58, 66)
@@ -67,19 +76,20 @@ export function createPlayground() {
     cursor.classList.remove('pulse')
     void cursor.offsetWidth // reinicia a animação
     cursor.classList.add('pulse')
+    if (scene === 'draw') return void (button === 'left' && toolAt()?.click())
     if (scene === 'move' || scene === 'none') return
     if (isOver(target) && target.dataset.button === button) {
       score.textContent = String(++hits)
       complete(button === 'left' ? 'click' : 'right')
-      say('Acertou o alvo.')
+      say('log.hit')
       placeTarget()
       emit(button === 'left' ? 'hit' : 'right-hit')
     } else if (button === 'left' && isOver(source)) {
       source.classList.add('selected')
-      say('Texto selecionado. Agora copie.')
+      say('log.selected')
       emit('select')
     } else {
-      say(button === 'left' ? 'Clique fora do alvo.' : 'Clique direito fora do alvo.')
+      say(button === 'left' ? 'log.miss' : 'log.missRight')
       emit('miss')
     }
   }
@@ -92,6 +102,11 @@ export function createPlayground() {
       y = ny * stage.clientHeight
       cursor.style.left = `${nx * 100}%`
       cursor.style.top = `${ny * 100}%`
+      if (scene === 'draw') {
+        const over = toolAt()
+        for (const button of toolButtons) button.classList.toggle('hover', button === over)
+        return drawing.move(x, y)
+      }
       for (const element of [target, piece, source]) element.classList.toggle('hover', isOver(element))
       if (grabbed) {
         const within = (value: number, max: number) => Math.max(0, Math.min(value, max))
@@ -102,22 +117,33 @@ export function createPlayground() {
     },
     down() {
       cursor.classList.add('held')
+      if (scene === 'draw') {
+        pressed = toolAt()
+        return void (pressed || drawing.start(x, y))
+      }
       if (!isOver(piece, 20)) return // margem: o cursor por gestos é menos preciso que o mouse
       const box = piece.getBoundingClientRect()
       const area = stage.getBoundingClientRect()
       grabbed = { dx: x - (box.left - area.left), dy: y - (box.top - area.top) }
       piece.classList.add('grabbed')
-      say('Objeto selecionado.')
+      say('log.grabbed')
     },
     up() {
       cursor.classList.remove('held')
+      if (scene === 'draw') {
+        drawing.end()
+        // Um clique demorado vira arraste: soltando sobre o mesmo botão, vale como clique.
+        if (pressed && pressed === toolAt()) pressed.click()
+        pressed = undefined
+        return
+      }
       if (!grabbed) return
       grabbed = null
       piece.classList.remove('grabbed')
       dropZone.classList.remove('hover')
       const done = isOver(dropZone)
       dropZone.classList.toggle('done', done)
-      say(done ? 'Objeto no destino.' : 'Objeto solto fora do destino.')
+      say(done ? 'log.dropped' : 'log.droppedOut')
       if (done) {
         complete('drag')
         emit('dragged')
@@ -126,17 +152,19 @@ export function createPlayground() {
     click: () => press('left'),
     rightClick: () => press('right'),
     copy() {
-      if (!source.classList.contains('selected')) return void say('Clique no texto para selecioná-lo antes de copiar.')
-      clipboard = source.textContent!.trim()
+      if (scene === 'draw') return
+      if (!source.classList.contains('selected')) return void say('log.selectFirst')
+      copied = true
       complete('copy')
-      say('Copiado.')
+      say('log.copied')
       emit('copied')
     },
     paste() {
-      if (!clipboard) return void say('Nada copiado ainda.')
-      paste.textContent = clipboard
+      if (scene === 'draw') return
+      if (!copied) return void say('log.nothing')
+      localized(paste, () => t('game.source'))
       complete('paste')
-      say('Colado.')
+      say('log.pasted')
       emit('pasted')
     },
   } satisfies Pointer
@@ -147,19 +175,26 @@ export function createPlayground() {
       listener = next
     },
     hovering: () => isOver(target),
+    /** O rastreio se perdeu: o desenho não liga o ponto de antes a um distante. */
+    lift: () => drawing.lose(),
     setRightTargets(enabled: boolean) {
       rightTargets = enabled
       if (scene === 'free') placeTarget()
     },
     /** Mostra só o que o momento pede, com peça, destino e textos no estado inicial. */
     show(next: Scene) {
+      drawing.end()
+      pressed = undefined
       scene = game.dataset.scene = next
+      tools.hidden = next !== 'draw'
+      stage.toggleAttribute('data-draw', next === 'draw')
+      if (next === 'draw') drawing.fit()
       grabbed = null
       piece.removeAttribute('style')
       for (const element of [cursor, piece, dropZone, source]) element.classList.remove('held', 'grabbed', 'done', 'selected', 'hover')
       // no passo de colar o texto já foi copiado no passo anterior
-      clipboard = next === 'paste' ? source.textContent!.trim() : ''
-      paste.textContent = pasteHint
+      copied = next === 'paste'
+      localized(paste, () => t('game.paste'))
       placeTarget()
     },
     reset() {
@@ -167,7 +202,7 @@ export function createPlayground() {
       score.textContent = '0'
       document.querySelectorAll('[data-task]').forEach((task) => task.classList.remove('done'))
       countTasks()
-      say('Acerte o alvo.')
+      say('log.start')
       this.show('free')
       pointer.move(0.5, 0.5)
     },
