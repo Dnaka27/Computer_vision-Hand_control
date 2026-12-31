@@ -61,6 +61,7 @@ export class HandController {
   progress = 0
   /** true depois de ver o polegar aberto com o indicador esticado: só então recolher vale como clique. */
   ready = false
+  sensitivity = 1
   private smoother = new ExponentialSmoother(config.CURSOR_SMOOTHING_ALPHA)
   private readyStart: number | null = null
   private pinchStart: number | null = null
@@ -172,9 +173,11 @@ export class HandController {
 
   private move(landmarks: Point[], width: number, height: number) {
     const [x, y] = landmarks[INDEX_FINGER_TIP]
+    // mais sensibilidade = área útil menor, em volta do mesmo centro
+    const along = (value: number, start: number, end: number) => ((value - (start + end) / 2) * this.sensitivity) / (end - start) + 0.5
     const [sx, sy] = this.smoother.update(
-      (x / width - config.HAND_AREA_LEFT) / (config.HAND_AREA_RIGHT - config.HAND_AREA_LEFT),
-      (y / height - config.HAND_AREA_TOP) / (config.HAND_AREA_BOTTOM - config.HAND_AREA_TOP),
+      along(x / width, config.HAND_AREA_LEFT, config.HAND_AREA_RIGHT),
+      along(y / height, config.HAND_AREA_TOP, config.HAND_AREA_BOTTOM),
     )
     this.pointer.move(clamp01(sx), clamp01(sy))
   }

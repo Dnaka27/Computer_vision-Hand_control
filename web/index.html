@@ -122,6 +122,12 @@
 
         <details class="settings">
           <summary><span data-i18n="settings.title">Ajustes</span> <span id="settings-summary"></span></summary>
+          <div class="sensitivity">
+            <label for="sensitivity" data-i18n="sensitivity.label">Sensibilidade do cursor</label>
+            <output id="sensitivity-value" for="sensitivity">100%</output>
+            <input id="sensitivity" type="range" step="10" />
+            <button id="sensitivity-reset" type="button" data-i18n="sensitivity.reset">Voltar ao padrão</button>
+          </div>
           <div class="eyes face-only">
             <h2 data-i18n="eyes.title">Sinal dos olhos</h2>
             <label class="toggle"><input id="dwell" type="checkbox" /> <span data-i18n="eyes.dwell">Clique por permanência</span></label>

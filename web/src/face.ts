@@ -137,6 +137,7 @@ export class FaceController {
   gesture: Gesture | null = null
   progress = 0
   private filter = new OneEuroFilter(config.FACE_FILTER_MIN_CUTOFF, config.FACE_FILTER_BETA)
+  sensitivity = 1
   /** Clique por permanência ligado. */
   dwell = false
   private center: Point = [0.5, 0.5]
@@ -334,8 +335,9 @@ export class FaceController {
   }
 
   private moveCursor(nose: Point, now: number) {
-    const x = clamp01((nose[0] - this.center[0]) / config.FACE_WINDOW_WIDTH + 0.5)
-    const y = clamp01((nose[1] - this.center[1]) / config.FACE_WINDOW_HEIGHT + 0.5)
+    // mais sensibilidade = janela menor em volta do ponto neutro
+    const x = clamp01(((nose[0] - this.center[0]) * this.sensitivity) / config.FACE_WINDOW_WIDTH + 0.5)
+    const y = clamp01(((nose[1] - this.center[1]) * this.sensitivity) / config.FACE_WINDOW_HEIGHT + 0.5)
     const [fx, fy] = this.filter.update(x, y, now)
     this.cursor = [clamp01(fx), clamp01(fy)]
     this.pointer.move(...this.cursor)

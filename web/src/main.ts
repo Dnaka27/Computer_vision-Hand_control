@@ -37,6 +37,7 @@ interface Session {
   frame(context: CanvasRenderingContext2D, timestampMs: number): Frame
   recenter?(): void
   setDwell?(enabled: boolean): void
+  setSensitivity(value: number): void
   togglePause?(): void
   calibrate?(): void
   cancelCalibration?(): void
@@ -187,10 +188,42 @@ function applyDwell(enabled: boolean) {
 }
 const dwellEnabled = () => !!read(DWELL_KEY)
 
+const sensitivityKey = (which: Mode) => `hand-control.sensitivity.${which}`
+
+/** Valor guardado, dentro da faixa do modo; qualquer outra coisa vale o padrão. */
+function sensitivity(which: Mode) {
+  const saved = Number(read(sensitivityKey(which)) || 1)
+  const { min, max } = config.SENSITIVITY[which]
+  return Number.isFinite(saved) ? Math.max(min, Math.min(max, saved)) : 1
+}
+
+function showSensitivity() {
+  const slider = $<HTMLInputElement>('#sensitivity')
+  const { min, max } = config.SENSITIVITY[mode]
+  slider.min = String(min * 100)
+  slider.max = String(max * 100)
+  const value = sensitivity(mode)
+  slider.value = String(Math.round(value * 100))
+  $('#sensitivity-value').textContent = `${slider.value}%`
+  $<HTMLButtonElement>('#sensitivity-reset').disabled = value === 1
+  updateSettingsSummary()
+}
+
+function applySensitivity(value: number) {
+  write(sensitivityKey(mode), String(value))
+  session?.setSensitivity(value)
+  showSensitivity()
+}
+
 function updateSettingsSummary() {
   const calibrated = !!savedCalibration()
   const face = mode === 'face'
-  localized($('#settings-summary'), () => (face ? t(calibrated ? 'settings.calibrated' : 'settings.uncalibrated') : ''))
+  const percent = Math.round(sensitivity(mode) * 100)
+  localized($('#settings-summary'), () =>
+    [face && t(calibrated ? 'settings.calibrated' : 'settings.uncalibrated'), percent !== 100 && t('settings.sensitivity', percent)]
+      .filter(Boolean)
+      .join(', '),
+  )
   localized($('#calibrate span'), () => t(calibrated ? 'actions.recalibrate' : 'actions.calibrate'))
 }
 
@@ -229,6 +262,7 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
     const reader = await createFaceReader(model)
     const controller = new FaceController(playground, savedCalibration())
     controller.dwell = dwellEnabled()
+    controller.sensitivity = sensitivity(selected)
     return {
       frame(ctx, ms) {
         const reading = reader.read(ctx.canvas, ms)
@@ -240,6 +274,7 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
       },
       recenter: () => controller.recenter(),
       setDwell: (enabled) => (controller.dwell = enabled),
+      setSensitivity: (value) => (controller.sensitivity = value),
       calibrate: () => controller.startCalibration(),
       cancelCalibration: () => controller.cancelCalibration(),
       togglePause() {
@@ -254,7 +289,9 @@ async function createSession(selected: Mode, model: Uint8Array): Promise<Session
   }
   const reader = await createHandReader(model)
   const controller = new HandController(playground)
+  controller.sensitivity = sensitivity(selected)
   return {
+    setSensitivity: (value) => (controller.sensitivity = value),
     frame(ctx, ms) {
       const hand = reader.read(ctx.canvas, ms)
       const { width, height } = ctx.canvas
@@ -479,7 +516,12 @@ initLanguage()
 if (app) localized($('#inapp p'), () => t('intro.inapp', app))
 $('#lang').addEventListener('click', toggleLanguage)
 clearProblem()
-updateSettingsSummary()
+showSensitivity()
+$<HTMLInputElement>('#sensitivity').addEventListener('input', (event) => applySensitivity(Number((event.target as HTMLInputElement).value) / 100))
+$('#sensitivity-reset').addEventListener('click', () => {
+  applySensitivity(1)
+  $('#sensitivity').focus() // o botão fica desabilitado e perderia o foco
+})
 $('#start').addEventListener('click', start)
 $('#redo-tutorial').addEventListener('click', () => {
   challenge.stop()
@@ -508,7 +550,7 @@ document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach((input) 
     const running = state !== 'off'
     stop()
     clearProblem()
-    updateSettingsSummary()
+    showSensitivity()
     room.setFigure(mode)
     playground.reset()
     if (running) start()
