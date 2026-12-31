@@ -33,6 +33,7 @@ Face and hand modes running entirely in the browser (MediaPipe Tasks for JavaScr
 cd web
 npm install
 npm run dev
+npm test          # automated tests
 ```
 
 To deploy on Vercel, set the project root directory to `web`; `web/vercel.json` adds the security headers.
