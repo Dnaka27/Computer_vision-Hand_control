@@ -38,8 +38,10 @@ Voice (both modes, `voice.py`): `VoiceListener` reads the mic with `sounddevice`
 
 ## Web demo (`web/`)
 
-Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. One gesture differs on purpose: right eye closed + jaw open pastes on the web (`FACE_PASTE_HOLD_SECONDS`, `JAW_*`; re-arms only when the eye opens or the mouth closes, and that wink never right-clicks), while on desktop it toggles dictation. A cancelled or failed calibration restores the previous eye baselines. Web only: that paste, the controllers' `gesture` / `progress` fields (UI feedback), dwell click (`DWELL_*`), the 3D room (`room.ts`, hand-rolled perspective on 2D canvas) and these:
+Vite + TypeScript port of both modes, without voice. `npm run build` type-checks and builds. The logic mirrors the Python controllers and `web/src/config.ts` mirrors `config.py`: change both together. One gesture differs on purpose: right eye closed + jaw open pastes on the web (`FACE_PASTE_HOLD_SECONDS`, `JAW_*`; re-arms only when the eye opens or the mouth closes, and that wink never right-clicks), while on desktop it toggles dictation. A cancelled or failed calibration restores the previous eye baselines. Web only: the English/Portuguese interface, air drawing, the cursor sensitivity setting (`SENSITIVITY`; it shrinks or grows the face window and the hand area around their centers), that paste, the controllers' `gesture` / `progress` fields (UI feedback), dwell click (`DWELL_*`), the 3D room (`room.ts`, hand-rolled perspective on 2D canvas) and these:
 
+- `i18n.ts`: every UI string in `pt` and `en` (`en` is typed by `pt`, so a missing key breaks the build; `vite.config.ts` checks the `data-i18n` keys in `index.html`). Code writes text with `localized(element, () => t(key))` so a language switch redraws it; never set translated text with `textContent`, and never compare on it (controllers' `status` is a key). `index.html` keeps the Portuguese text and stays hidden (`data-pending`) until the language is applied.
+- `draw.ts`: air drawing (scene `draw` of the playground). Points are relative to the stage center and shrink uniformly on resize; `playground.lift()` (tracking lost, recenter) keeps the pen from joining distant points. Stroke segments are painted incrementally, full redraw only on undo, clear and resize.
 - `main.ts`: camera lifecycle. `start()` runs only from `off`; `generation` discards anything that arrives after a `stop()`, and a late camera stream must have its tracks stopped.
 - `load.ts`: downloads engine and model with progress and a stall timeout; `vision.ts` receives the model bytes. Sizes there are only for the progress bar, update them with the package.
 - `problems.ts`: one message per failure, plus in-app browser (LinkedIn) detection.
@@ -48,5 +50,5 @@ Vite + TypeScript port of both modes, without voice. `npm run build` type-checks
 
 ## Conventions
 
-- UI strings, status labels and comments are in Portuguese; keep that.
+- Desktop UI strings, status labels and all comments are in Portuguese; keep that. Web UI strings are in Portuguese and English (`web/src/i18n.ts`).
 - Blendshape reliability: the Blendshape V2 model card publishes no per-blendshape accuracy. Stick to the core ones already used (`eyeBlink*`, `jawOpen`, `brow*`). Avoid `tongueOut`, `cheekPuff`, `jawLeft/Right/Forward`, `mouthDimple*`, which are reported to stay near zero.
