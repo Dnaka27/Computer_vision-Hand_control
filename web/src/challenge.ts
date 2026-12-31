@@ -9,8 +9,8 @@ export interface Result {
 }
 
 const SECONDS = 30
-const SITE = 'hand-control-mu.vercel.app'
-const FONT = "'IBM Plex Sans Variable', system-ui, sans-serif"
+export const SITE = 'hand-control-mu.vercel.app'
+export const FONT = "'IBM Plex Sans Variable', system-ui, sans-serif"
 
 export const accuracy = ({ hits, misses }: Result) => (hits + misses ? Math.round((100 * hits) / (hits + misses)) : 0)
 export const perTarget = ({ hits }: Result) => (hits ? t('card.seconds', SECONDS / hits) : t('card.noHits'))

@@ -103,9 +103,11 @@ playground.on((event) => {
   challenge.event(event)
 })
 let presenting = false
+let drawing = false
 
 function startChallenge() {
   if (state !== 'on') return
+  draw(false)
   tutorial.close()
   cancelCalibration()
   challenge.start()
@@ -126,8 +128,26 @@ function present(next: boolean) {
   tutorial.close()
   challenge.stop()
   cancelCalibration()
-  playground.show(next ? 'none' : 'free')
+  if (!drawing) playground.show(next ? 'none' : 'free') // o desenho continua na apresentação
   if (next) $<HTMLButtonElement>('#exit-present').focus()
+}
+
+/** Área de teste vira uma folha em branco; o tutorial e o desafio saem da frente. */
+function draw(next: boolean) {
+  if (next === drawing || (next && state !== 'on')) return
+  drawing = next
+  document.body.toggleAttribute('data-drawing', next)
+  if (next) {
+    tutorial.close()
+    challenge.stop()
+    cancelCalibration()
+  }
+  playground.show(next ? 'draw' : presenting ? 'none' : 'free')
+}
+
+function recenter() {
+  playground.lift() // o cursor salta para o centro
+  session?.recenter?.()
 }
 
 function toggleMore(open: boolean) {
@@ -247,7 +267,7 @@ function setState(next: State, message: TextKey) {
   state = document.body.dataset.state = next
   localized(status, () => t(message))
   recenterButton.disabled = pauseButton.disabled = calibrateButton.disabled = next !== 'on' || mode !== 'face'
-  for (const id of ['#redo-tutorial', '#challenge', '#present']) $<HTMLButtonElement>(id).disabled = next !== 'on'
+  for (const id of ['#redo-tutorial', '#challenge', '#draw', '#present']) $<HTMLButtonElement>(id).disabled = next !== 'on'
 }
 
 function dot(x: number, y: number) {
@@ -369,6 +389,7 @@ function tick() {
     if (frame.mesh) drawLandmarks(context, frame.mesh, mode, frame.gesture !== null && frame.gesture !== 'move')
     localized($('#caption'), () => t(frame.status))
   }
+  if (frame.eye === null) playground.lift()
   tutorial.frame(now)
   showAway(frame.eye === null, now)
 }
@@ -384,6 +405,7 @@ function showAway(missing: boolean, now: number) {
 
 function stop(message: TextKey = 'state.off') {
   generation++
+  draw(false)
   present(false)
   tutorial.close()
   challenge.stop()
@@ -524,11 +546,14 @@ $('#sensitivity-reset').addEventListener('click', () => {
 })
 $('#start').addEventListener('click', start)
 $('#redo-tutorial').addEventListener('click', () => {
+  draw(false)
   challenge.stop()
   cancelCalibration()
   tutorial.start(mode)
 })
 $('#challenge').addEventListener('click', startChallenge)
+$('#draw').addEventListener('click', () => draw(true))
+$('#draw-close').addEventListener('click', () => draw(false))
 $('#present').addEventListener('click', () => present(true))
 $('#exit-present').addEventListener('click', () => present(false))
 $('#more').addEventListener('click', () => toggleMore($('#more').getAttribute('aria-expanded') !== 'true'))
@@ -540,7 +565,7 @@ $<HTMLInputElement>('#dwell').addEventListener('change', (event) => {
 })
 $<HTMLInputElement>('#dwell').checked = dwellEnabled()
 $('#stop').addEventListener('click', () => stop())
-recenterButton.addEventListener('click', () => session?.recenter?.())
+recenterButton.addEventListener('click', recenter)
 pauseButton.addEventListener('click', () => session?.togglePause?.())
 calibrateButton.addEventListener('click', calibrate)
 
@@ -560,11 +585,12 @@ document.querySelectorAll<HTMLInputElement>('input[name=mode]').forEach((input) 
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return
   const key = event.key.toLowerCase()
-  if (key === 'c') session?.recenter?.()
+  if (key === 'c') recenter()
   if (key === 'p') session?.togglePause?.()
   if (key === 'k') calibrate()
   if (key === 'escape' && state !== 'off') {
     if (presenting) present(false)
+    else if (drawing) draw(false)
     else if (challenge.active) challenge.close() // Esc fecha o resultado antes de desligar a câmera
     else stop()
   }
