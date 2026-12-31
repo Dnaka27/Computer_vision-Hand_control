@@ -189,10 +189,15 @@ describe('centro', () => {
 })
 
 describe('olhos e recalibração', () => {
-  it('os dois olhos lidos como fechados por muito tempo viram a nova referência', () => {
-    const { controller, face } = setup()
-    face(4, { blinkLeft: 0.55, blinkRight: 0.55 })
+  it('sem calibração usa limiares fixos, que não mudam com o uso', () => {
+    const { controller, face, actions } = setup()
+    face(5, { blinkLeft: 0.45, blinkRight: 0.45 })
     expect(controller.eyes.map((eye) => eye.closed)).toEqual([false, false])
+    face(5, bothShut)
+    expect(controller.eyes.map((eye) => eye.closed)).toEqual([true, true])
+    face(0.5)
+    expect(controller.eyes.map((eye) => eye.threshold)).toEqual([0.55, 0.55])
+    expect(actions).toEqual([])
   })
 
   it('calibra com os olhos abertos e depois fechados, e recentraliza', () => {
@@ -212,7 +217,7 @@ describe('olhos e recalibração', () => {
     const { controller, face } = setup([[0.1, 0.8], [0.1, 0.8]])
     const before = controller.eyes.map((eye) => eye.threshold)
     controller.startCalibration()
-    face(how === 'cancelada' ? 2 : 6.1, { blinkLeft: 0.3, blinkRight: 0.3 }) // aberto, mas puxa a referência
+    face(how === 'cancelada' ? 2 : 6.1, { blinkLeft: 0.3, blinkRight: 0.3 })
     if (how === 'cancelada') controller.cancelCalibration()
     else expect(controller.calibrationResult).toBeNull()
     expect(controller.eyes.map((eye) => eye.threshold)).toEqual(before.map((value) => expect.closeTo(value, 2)))

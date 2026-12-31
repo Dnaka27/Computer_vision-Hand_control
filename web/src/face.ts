@@ -42,61 +42,28 @@ class HoldGesture {
   }
 }
 
-/** Estado de um olho com limiares relativos à pontuação do próprio usuário de olho aberto. */
+/** Estado de um olho com limiares fixos entre aberto (0) e fechado (1), ou entre os valores da calibração. */
 class Eye {
-  baseline: number | null = null
   closed = false
-  shut = config.EYE_DEFAULT_SHUT // pontuação do olho fechado
-  level = 0 // fechamento relativo à linha de base
+  level = 0 // 0 = aberto, 1 = fechado
   score = 0
-  private previous: number | null = null // referência anterior a um reaprendizado
+  private opened = 0
+  private shut = 1
 
   /** Pontuação a partir da qual o olho conta como fechado. */
   get threshold() {
-    const baseline = this.baseline ?? 0
-    return baseline + this.span(baseline) * config.EYE_CLOSED_RATIO
-  }
-
-  /** Guarda a referência atual e devolve como voltar a ela, para uma calibração que não terminar. */
-  snapshot() {
-    const { baseline, previous } = this
-    return () => {
-      Object.assign(this, { baseline, previous, closed: false })
-    }
-  }
-
-  /** A leitura atual passa a ser a de olho aberto, até o olho voltar à faixa de antes. */
-  relearn() {
-    this.previous ??= this.baseline
-    this.baseline = Math.min(this.score, config.EYE_BASELINE_MAX, this.shut - config.EYE_MIN_SPAN)
-    this.closed = false
+    return this.opened + (this.shut - this.opened) * config.EYE_CLOSED_RATIO
   }
 
   calibrate(opened: number, shut: number) {
-    this.previous = null
-    this.baseline = Math.min(opened, config.EYE_BASELINE_MAX)
+    this.opened = opened
     this.shut = shut
-    this.closed = false
-  }
-
-  private span(baseline: number) {
-    return Math.max(this.shut - baseline, config.EYE_MIN_SPAN)
   }
 
   update(score: number) {
-    if (this.previous !== null && score <= this.previous + config.EYE_MIN_SPAN) {
-      this.baseline = this.previous
-      this.previous = null
-    }
-    const baseline = this.baseline ?? Math.min(score, config.EYE_BASELINE_MAX)
-    const span = this.span(baseline)
     this.score = score
-    this.level = clamp01((score - baseline) / span)
-    const ratio = this.closed ? config.EYE_OPEN_RATIO : config.EYE_CLOSED_RATIO
-    this.closed = score > baseline + span * ratio
-    this.baseline = this.closed
-      ? baseline
-      : Math.min(baseline + config.EYE_BASELINE_ADAPT * (score - baseline), config.EYE_BASELINE_MAX, this.shut - config.EYE_MIN_SPAN)
+    this.level = clamp01((score - this.opened) / (this.shut - this.opened))
+    this.closed = this.level > (this.closed ? config.EYE_OPEN_RATIO : config.EYE_CLOSED_RATIO)
     return this.closed
   }
 }
@@ -145,7 +112,6 @@ export class FaceController {
   private samples: { nose: Point; time: number }[] = []
   private waitingSince: number | null = null
   private lostSince: number | null = null
-  private shutSince: number | null = null
   private cursor: Point = [0.5, 0.5]
   private dwellClick = new Dwell()
   private lastNose: Point = [0.5, 0.5]
@@ -160,7 +126,6 @@ export class FaceController {
   private jawOpen = false
   private pasteGesture = new HoldGesture(config.FACE_PASTE_HOLD_SECONDS)
   private rightCancelled = false // a boca abriu: esta piscada direita não clica
-  private restoreEyes: (() => void)[] = []
   private pointer: Pointer
   private calibration: EyeCalibration | null = null
   calibrationPhase: Phase | null = null
@@ -175,13 +140,12 @@ export class FaceController {
     this.releaseDrag()
     this.leftStart = this.rightStart = null
     this.pasteGesture.update(false, 0, false)
-    if (!this.calibration) this.restoreEyes = [this.leftEye.snapshot(), this.rightEye.snapshot()]
     this.calibration = new EyeCalibration()
     this.calibrationPhase = 'open'
   }
 
   cancelCalibration() {
-    if (this.calibration) this.restoreEyes.forEach((restore) => restore())
+    this.leftEye.closed = this.rightEye.closed = false
     this.calibration = null
     this.calibrationPhase = null
   }
@@ -206,7 +170,7 @@ export class FaceController {
     this.calibrationResult = this.calibration!.result()
     this.calibration = null
     if (this.calibrationResult) this.applyCalibration(this.calibrationResult)
-    else this.restoreEyes.forEach((restore) => restore())
+    this.leftEye.closed = this.rightEye.closed = false
     // Recentraliza no próximo trecho estável, já com a pessoa de frente para a tela.
     this.centered = false
     this.samples = []
@@ -247,7 +211,6 @@ export class FaceController {
       this.samples = []
       this.waitingSince = null
       this.lostSince ??= now
-      this.shutSince = null
       if (now - this.lostSince >= config.FACE_CENTER_LOST_SECONDS) this.centered = false
       this.status = 'status.noFace'
       return
@@ -266,13 +229,6 @@ export class FaceController {
     const winkRight = rightClosed && (!leftClosed || -asymmetry > config.WINK_ASYMMETRY)
     const bothClosed = leftClosed && rightClosed && !(winkLeft || winkRight)
     const forming = winkLeft || winkRight || bothClosed
-
-    this.shutSince = bothClosed && !this.dragging ? (this.shutSince ?? now) : null
-    if (this.shutSince !== null && now - this.shutSince >= config.EYE_STUCK_SECONDS) {
-      this.leftEye.relearn()
-      this.rightEye.relearn()
-      this.shutSince = null
-    }
 
     if (this.paused) {
       this.status = 'status.paused'

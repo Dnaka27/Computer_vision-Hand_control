@@ -65,7 +65,7 @@ const cursor = $('#cursor')
 const signals = ['left', 'right'].map((side) => createSignal($<HTMLCanvasElement>(`#eye-${side}`), $(`#eye-${side}-value`)))
 const calibrateButton = $<HTMLButtonElement>('#calibrate')
 const stats = $('#stats')
-const CALIBRATION_KEY = 'hand-control.eyes'
+const CALIBRATION_KEY = 'hand-control.eyes.v2' // v2: descarta as calibrações feitas com os limiares antigos
 const DWELL_KEY = 'hand-control.dwell'
 
 let mode: Mode = 'face'
